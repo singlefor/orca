@@ -29,6 +29,8 @@ export const BotSharePrepare = lazyZodSchema(() =>
     last: z.boolean().optional(),
     /** Build a review without waiting for the cloud package lookup. */
     localOnly: z.boolean().optional(),
+    /** Build the local-file candidate: Bot-owned explicit skills only, strict secret scan. */
+    fileExport: z.boolean().optional(),
     /** The open dialog this build is for: its skill listing is kept for its picks, and its newer
      *  fresh build replaces its older one. A host that predates this ignores it. */
     skillsSession: z.string().min(1).max(100).optional(),

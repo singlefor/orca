@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalTurnLifecycle } from '../../shared/agent-session/journal/agent-journal-turn-lifecycle'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { nativeChatKickoffEnded } from '../../shared/bots/bot-first-screen'
-import { botKickoffFingerprint, kickoffNeedsRetry } from './bot-kickoff-retry'
+import { botKickoffFingerprint, kickoffNeedsRetry, retryBotKickoff } from './bot-kickoff-retry'
+import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 
 function kickoff(
   dispatch: Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'recovered'>
@@ -81,5 +82,23 @@ describe('a kickoff whose agent ended before acknowledging it', () => {
       nativeChatKickoffEnded({ isWorking: false, latestTurn: null, submissions: [restarted] })
     ).toBe(true)
     expect(kickoffNeedsRetry('session-1', { items: [], submissions: [restarted] })).toBe(true)
+  })
+})
+
+describe('a bot imported from a local file', () => {
+  it('never resends an automatic kickoff', async () => {
+    const fingerprints = vi.fn()
+    const snapshot = vi.fn()
+    const send = vi.fn()
+    const bot = makeTestBot({
+      id: 'from-file',
+      firstRun: true,
+      chatSessionId: 'session-1',
+      fromLocalFile: true
+    })
+    await expect(retryBotKickoff(bot, { fingerprints, snapshot, send }, true)).resolves.toBe(false)
+    expect(fingerprints).not.toHaveBeenCalled()
+    expect(snapshot).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
   })
 })

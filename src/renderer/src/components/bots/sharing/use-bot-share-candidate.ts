@@ -23,6 +23,11 @@ export type BotShareCandidateState = {
     change: Partial<BotShareSelection>,
     fresh?: { setupNote: string }
   ) => Promise<BotShareCandidateSummary | null>
+  /** 按当前预览的精确内容生成本地 `.orca-bot` 候选；云分享不走此路径，避免改变其默认值、
+   *  已保存选择与项目 Skill 行为。 */
+  prepareFile: () => Promise<
+    { ok: true; candidate: BotShareCandidateSummary } | { ok: false; error: string }
+  >
   /** Builds again from the bot as it is now, after the owner fixed a source file. */
   rebuild: () => void
 }
@@ -44,6 +49,7 @@ export function useBotShareCandidate(
   // A rebuild carries the note on screen, so its candidate digests as that publish would.
   const noteRef = useRef('')
   const noteEdited = useRef(false)
+  const touched = useRef(false)
   const [building, setBuilding] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
@@ -87,7 +93,7 @@ export function useBotShareCandidate(
         setError(result.error)
         return null
       }
-      const picked = result.value.last?.selection ?? next
+      const picked = result.value.selection ?? result.value.last?.selection ?? next
       if (result.value.last) {
         setSelection(picked)
         if (!noteEdited.current) {
@@ -104,7 +110,7 @@ export function useBotShareCandidate(
   const [hasReadLink, setHasReadLink] = useState(startFrom !== 'local')
   if (!hasReadLink && startFrom !== 'local') {
     setHasReadLink(true)
-    if (startFrom === 'last' && Object.keys(selection).length === 0) {
+    if (startFrom === 'last' && !touched.current) {
       setBegin('last')
       setBuilt(null)
       setBuilding(true)
@@ -116,17 +122,49 @@ export function useBotShareCandidate(
     return () => {
       generation.current += 1
     }
-  }, [build, begin])
+  }, [begin, build])
 
   const source = startFrom === 'local' ? 'local' : 'defaults'
   const select = (
     change: Partial<BotShareSelection>,
     fresh?: { setupNote: string }
   ): Promise<BotShareCandidateSummary | null> => {
-    const next = { ...selection, ...change }
+    touched.current = true
+    const merged = { ...selection, ...change }
+    const next = merged
     setSelection(next)
     return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
   }
+
+  const prepareFile = useCallback(async (): Promise<
+    { ok: true; candidate: BotShareCandidateSummary } | { ok: false; error: string }
+  > => {
+    const shown = built?.candidate
+    if (!shown) {
+      return { ok: false, error: 'bot_share_prepare_again' }
+    }
+    // 按预览中明确列出的内容构建，绝不沿用云分享缺省值；项目 Skill 在此之前已被阻止，主进程还会剔除不属于 Bot 的 Skill。
+    const explicit: BotShareSelection = {
+      skills: shown.bot.skills.map((skill) => skill.name),
+      tools: shown.bot.tools.map((tool) => tool.name),
+      schedules: shown.automationIds.schedules,
+      eventSuggestions: shown.automationIds.eventSuggestions,
+      memory: shown.bot.memory.map((note) => note.topic),
+      purpose: shown.bot.purpose
+    }
+    const result = await settleBotShare(
+      prepareBotShare(bot, explicit, {
+        // 探针使用已展示的说明，使摘要比较只捕捉源内容变化而非本次说明编辑；写盘时主进程才使用当前说明并严格扫描。
+        setupNote: shown.bot.setupNote ?? '',
+        skillsSession,
+        fileExport: true,
+        localOnly: true
+      })
+    )
+    return result.ok
+      ? { ok: true, candidate: result.value.candidate }
+      : { ok: false, error: result.error }
+  }, [bot, built?.candidate, skillsSession])
 
   return {
     candidate: built?.candidate ?? null,
@@ -144,6 +182,7 @@ export function useBotShareCandidate(
     building,
     error,
     select,
+    prepareFile,
     rebuild: () => void build(selection, !built && begin === 'last' ? 'last' : source)
   }
 }

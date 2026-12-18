@@ -31,7 +31,7 @@ function kickoffReads(runtime: RpcContext['runtime']) {
 }
 
 export async function sendOfferKickoff(runtime: RpcContext['runtime'], bot: Bot) {
-  if (!bot.firstRun) {
+  if (!bot.firstRun || bot.fromLocalFile) {
     return
   }
   runtime.bots.assertEnabled()

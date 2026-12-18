@@ -82,11 +82,17 @@ export async function createBotFromShare(
 ): Promise<Bot | null> {
   const { review, toolIds, onMoved } = source
   try {
+    if (review.origin === 'file' && hostId !== ownBotHost().hostId) {
+      onMoved('expired')
+      return null
+    }
     // The review shown was read here; another computer reads the same version for itself.
     const reviewId =
       hostId === ownBotHost().hostId
         ? review.reviewId
-        : (await reviewBotShare(review.shareId, review.versionId, hostId))?.reviewId
+        : review.origin === 'link' && review.shareId
+          ? (await reviewBotShare(review.shareId, review.versionId, hostId))?.reviewId
+          : null
     if (!reviewId) {
       onMoved('expired')
       return null

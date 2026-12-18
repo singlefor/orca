@@ -283,6 +283,7 @@ export const schedulesOpen480 = defineFixture({
 
 const LONGEST_LINK: BotShareReview = {
   reviewId: 'review-1',
+  origin: 'link',
   shareId: 'share-1',
   versionId: 'version-1',
   publisher: 'Example Studio',

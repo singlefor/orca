@@ -1,6 +1,6 @@
 // The one Share dialog every Share opens: the bot as the link shows it, then by the bot's state either
 // its contents and Publish link, or its live link, what Update link would send, and Stop sharing.
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,6 +29,8 @@ import { pageTitle } from './BotShareOverview'
 import { useBotShareCandidate } from './use-bot-share-candidate'
 import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
 import { useBotShareLink, type BotShareLink, type BotShareStart } from './use-bot-share-link'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { useBotFileExport, type BotShareAction } from './use-bot-file-export'
 
 type BotShareFlowProps = {
   bot: Bot
@@ -111,6 +113,14 @@ function ShareBody({
   )
   const [error, setError] = useState<{ message: string; moved: boolean } | null>(null)
   const [nav, setNav] = useState<BotSharePage[]>([])
+  const actionLock = useRef<BotShareAction | null>(null)
+  const { savingFile, projectSkillSelected, saveFile } = useBotFileExport({
+    bot,
+    candidate,
+    state,
+    actionLock,
+    ready: phase.kind === 'idle'
+  })
 
   const spots = useMemo(
     () => (candidate ? candidate.flags.map((flag) => botShareFlagSpot(flag, candidate)) : []),
@@ -137,88 +147,103 @@ function ShareBody({
     retried = false,
     shown: BotShareCandidateSummary | null = candidate
   ): Promise<void> => {
-    if (!shown) {
+    if (!shown || (!retried && actionLock.current !== null)) {
       return
     }
-    setPhase({ kind: 'busy' })
-    setError(null)
-    const result = await settleBotShare(
-      link
-        ? updateBotShare(bot, shown.candidateId, state.note, {
-            shareId: link.shareId,
-            expectedVersionId: link.versionId
-          })
-        : publishBotShare(bot, shown.candidateId, state.note)
-    )
-    if (!result.ok) {
-      // An expired preview, or a package made meanwhile: build again from the same picks, once.
-      if (
-        !retried &&
-        (result.code === BOT_SHARE_ERRORS.expired || result.code === BOT_SHARE_ERRORS.prepareAgain)
-      ) {
-        const rebuilt = await state.select({}, { setupNote: shown.bot.setupNote ?? '' })
-        if (rebuilt) {
-          if (rebuilt.botDigest !== shown.botDigest) {
-            setPhase({ kind: 'idle' })
-            setError({
-              message: t(
-                'bots.share.previewChanged',
-                'The preview changed. Review it before publishing.'
-              ),
-              moved: false
+    if (!retried) {
+      actionLock.current = 'publish'
+    }
+    try {
+      setPhase({ kind: 'busy' })
+      setError(null)
+      const result = await settleBotShare(
+        link
+          ? updateBotShare(bot, shown.candidateId, state.note, {
+              shareId: link.shareId,
+              expectedVersionId: link.versionId
             })
-            return
+          : publishBotShare(bot, shown.candidateId, state.note)
+      )
+      if (!result.ok) {
+        // An expired preview, or a package made meanwhile: build again from the same picks, once.
+        if (
+          !retried &&
+          (result.code === BOT_SHARE_ERRORS.expired ||
+            result.code === BOT_SHARE_ERRORS.prepareAgain)
+        ) {
+          const rebuilt = await state.select({}, { setupNote: shown.bot.setupNote ?? '' })
+          if (rebuilt) {
+            if (rebuilt.botDigest !== shown.botDigest) {
+              setPhase({ kind: 'idle' })
+              setError({
+                message: t(
+                  'bots.share.previewChanged',
+                  'The preview changed. Review it before publishing.'
+                ),
+                moved: false
+              })
+              return
+            }
+            return await publish(true, rebuilt)
           }
-          return publish(true, rebuilt)
         }
+        setPhase({ kind: 'idle' })
+        const moved = result.code === BOT_SHARE_ERRORS.moved
+        setError({
+          // Reload here does what the shipped line asks (open Share bot again).
+          message: moved
+            ? t('bots.share.movedHere', 'This link was updated somewhere else.')
+            : result.error,
+          moved
+        })
+        return
       }
-      setPhase({ kind: 'idle' })
-      const moved = result.code === BOT_SHARE_ERRORS.moved
-      setError({
-        // Reload here does what the shipped line asks (open Share bot again).
-        message: moved
-          ? t('bots.share.movedHere', 'This link was updated somewhere else.')
-          : result.error,
-        moved
+      const { share, version } = result.value
+      const first = !link
+      setLink({
+        shareId: share.id,
+        url: share.url,
+        versionId: share.pinnedVersionId,
+        updatedAt: justNow(),
+        digest: version.packageDigest
       })
-      return
+      onChanged?.()
+      setNav([])
+      // The first link goes on the clipboard: sending it is the only thing left to do.
+      const copied = first ? await copyLinkText(share.url) : false
+      setPhase({ kind: 'done', updated: !first, copied })
+    } finally {
+      if (!retried) {
+        actionLock.current = null
+      }
     }
-    const { share, version } = result.value
-    const first = !link
-    setLink({
-      shareId: share.id,
-      url: share.url,
-      versionId: share.pinnedVersionId,
-      updatedAt: justNow(),
-      digest: version.packageDigest
-    })
-    onChanged?.()
-    setNav([])
-    // The first link goes on the clipboard: sending it is the only thing left to do.
-    const copied = first ? await copyLinkText(share.url) : false
-    setPhase({ kind: 'done', updated: !first, copied })
   }
 
   const stop = async (): Promise<void> => {
-    if (!link) {
+    if (!link || actionLock.current !== null) {
       return
     }
-    setPhase({ kind: 'stopping' })
-    setError(null)
-    const result = await settleBotShare(stopBotShare(link.shareId, bot))
-    if (!result.ok) {
-      setPhase({ kind: 'confirmStop' })
-      setError({ message: result.error, moved: false })
-      return
+    actionLock.current = 'stop'
+    try {
+      setPhase({ kind: 'stopping' })
+      setError(null)
+      const result = await settleBotShare(stopBotShare(link.shareId, bot))
+      if (!result.ok) {
+        setPhase({ kind: 'confirmStop' })
+        setError({ message: result.error, moved: false })
+        return
+      }
+      toast.success(t('bots.share.stopped', 'Stopped sharing {{name}}', { name: bot.name }))
+      onChanged?.()
+      if (start === 'stop') {
+        onClose()
+        return
+      }
+      setLink(null)
+      setPhase({ kind: 'idle' })
+    } finally {
+      actionLock.current = null
     }
-    toast.success(t('bots.share.stopped', 'Stopped sharing {{name}}', { name: bot.name }))
-    onChanged?.()
-    if (start === 'stop') {
-      onClose()
-      return
-    }
-    setLink(null)
-    setPhase({ kind: 'idle' })
   }
 
   const ctx: BotShareContext | null = candidate
@@ -251,6 +276,9 @@ function ShareBody({
         <Footer
           {...{ bot, state, read, link, phase, error, secret, upToDate, start }}
           onPublish={() => void publish()}
+          onSaveFile={bot.hostId === LOCAL_EXECUTION_HOST_ID ? () => void saveFile() : undefined}
+          savingFile={savingFile}
+          fileExportBlocked={projectSkillSelected}
           onStop={() => void stop()}
           setPhase={setPhase}
           onReload={() => {
@@ -327,6 +355,9 @@ function ShareBody({
       <Footer
         {...{ bot, state, read, link, phase, error, secret, upToDate, start }}
         onPublish={() => void publish()}
+        onSaveFile={bot.hostId === LOCAL_EXECUTION_HOST_ID ? () => void saveFile() : undefined}
+        savingFile={savingFile}
+        fileExportBlocked={projectSkillSelected}
         onStop={() => void stop()}
         setPhase={setPhase}
         onReload={() => {

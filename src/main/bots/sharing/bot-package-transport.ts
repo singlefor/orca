@@ -6,6 +6,7 @@ import * as z from 'zod'
 import { MAX_BOT_AVATAR_BYTES } from '../../../shared/bot-avatar'
 import { hasUnsafeText, withoutUnsafeText } from '../../../shared/bots/bot-text-scan'
 import {
+  BOT_PACKAGE_NEWER_ERROR,
   BOT_PACKAGE_MAX_MANIFEST_BYTES,
   botPackagePartOf,
   botPackageRole
@@ -100,6 +101,14 @@ export function compareCodeUnits(left: string, right: string): number {
 
 /** Every rule the inventory must meet, on either side of the wire. */
 export function parseBotTransportManifest(value: unknown): BotTransportManifest {
+  // A newer envelope may reorder or reinterpret fields, so refuse it before the v1 shape check:
+  // the user needs "update Orca", not "this file is damaged".
+  if (value && typeof value === 'object' && 'schemaVersion' in value) {
+    const version = (value as { schemaVersion?: unknown }).schemaVersion
+    if (typeof version === 'number' && version > 1) {
+      throw new Error(BOT_PACKAGE_NEWER_ERROR)
+    }
+  }
   const parsed = BotTransportManifestV1Schema.safeParse(value)
   if (!parsed.success) {
     throw new Error('bot-package-transport-invalid')

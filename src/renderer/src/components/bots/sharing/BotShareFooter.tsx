@@ -1,4 +1,4 @@
-import { Loader2, RefreshCw, Share2 } from 'lucide-react'
+import { Download, Loader2, RefreshCw, Share2 } from 'lucide-react'
 import { OrcaSignInWaitNotice } from '@/components/orca-profiles/OrcaSignInProgress'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -77,6 +77,9 @@ export function Footer({
   upToDate,
   start,
   onPublish,
+  onSaveFile,
+  savingFile = false,
+  fileExportBlocked = false,
   onStop,
   setPhase,
   onReload,
@@ -92,15 +95,21 @@ export function Footer({
   upToDate: boolean | null
   start: BotShareStart
   onPublish: () => void
+  /** Saves this reviewed candidate as a file; present only for a Bot on this computer. */
+  onSaveFile?: () => void
+  savingFile?: boolean
+  /** The selection includes a skill that belongs to a linked project, which a Bot file cannot carry. */
+  fileExportBlocked?: boolean
   onStop: () => void
   setPhase: (phase: Phase) => void
   onReload: () => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const busy = phase.kind === 'busy'
+  const busy = phase.kind === 'busy' || savingFile
+  const publishing = phase.kind === 'busy'
   const needsSignIn = read.kind === 'signIn'
-  const foot = cn(FOOT, needsSignIn && 'flex-wrap')
+  const foot = cn(FOOT, 'flex-wrap')
   const signInNotice = needsSignIn && (
     <OrcaSignInWaitNotice
       className="basis-full"
@@ -131,6 +140,7 @@ export function Footer({
         <Button
           type="button"
           variant="outline"
+          className="max-w-full whitespace-normal"
           disabled={phase.kind === 'stopping'}
           onClick={() => (start === 'stop' ? onClose() : setPhase({ kind: 'idle' }))}
         >
@@ -142,6 +152,7 @@ export function Footer({
           <Button
             type="button"
             variant="destructive"
+            className="max-w-full whitespace-normal"
             disabled={phase.kind === 'stopping' || !link}
             onClick={onStop}
           >
@@ -154,9 +165,9 @@ export function Footer({
   }
   if (phase.kind === 'done') {
     return (
-      <div className={FOOT}>
+      <div className={cn(FOOT, 'flex-wrap')}>
         <span className="flex-1" />
-        <Button type="button" autoFocus onClick={onClose}>
+        <Button type="button" autoFocus className="max-w-full whitespace-normal" onClick={onClose}>
           {t('bots.share.done', 'Done')}
         </Button>
       </div>
@@ -165,7 +176,9 @@ export function Footer({
   const { candidate } = state
   const message = secret ? (
     <span className="min-w-0 flex-1 text-xs leading-4 text-destructive">
-      {t('bots.share.removeSecret', 'Remove the secret to publish')}
+      {onSaveFile
+        ? t('bots.share.removeSecretFile', 'Remove the secret to share or save')
+        : t('bots.share.removeSecret', 'Remove the secret to publish')}
     </span>
   ) : error || state.error ? (
     <span className="min-w-0 flex-1 text-xs leading-4 text-destructive" role="alert">
@@ -184,7 +197,12 @@ export function Footer({
   let primary: React.ReactNode
   if (read.kind === 'loading') {
     second = (
-      <Button type="button" variant="outline" onClick={onClose}>
+      <Button
+        type="button"
+        variant="outline"
+        className="max-w-full whitespace-normal"
+        onClick={onClose}
+      >
         {t('bots.share.cancel', 'Cancel')}
       </Button>
     )
@@ -199,57 +217,120 @@ export function Footer({
       )
     } else if (upToDate) {
       second = (
-        <Button type="button" variant="outline" disabled>
+        <Button type="button" variant="outline" className="max-w-full whitespace-normal" disabled>
           <RefreshCw />
           {t('bots.share.updateLink', 'Update link')}
         </Button>
       )
       primary = (
-        <Button type="button" onClick={onClose}>
+        <Button
+          type="button"
+          className="max-w-full whitespace-normal"
+          disabled={busy}
+          onClick={onClose}
+        >
           {t('bots.share.done', 'Done')}
         </Button>
       )
     } else {
       second = (
-        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+        <Button
+          type="button"
+          variant="outline"
+          className="max-w-full whitespace-normal"
+          disabled={busy}
+          onClick={onClose}
+        >
           {t('bots.share.done', 'Done')}
         </Button>
       )
       primary = (
-        <Button type="button" disabled={off} onClick={onPublish}>
-          {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-          {busy ? t('bots.share.updating', 'Updating…') : t('bots.share.updateLink', 'Update link')}
+        <Button
+          type="button"
+          className="max-w-full whitespace-normal"
+          disabled={off}
+          onClick={onPublish}
+        >
+          {publishing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+          {publishing
+            ? t('bots.share.updating', 'Updating…')
+            : t('bots.share.updateLink', 'Update link')}
         </Button>
       )
     }
   } else {
     second = (
-      <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+      <Button
+        type="button"
+        variant="outline"
+        className="max-w-full whitespace-normal"
+        disabled={busy}
+        onClick={onClose}
+      >
         {t('bots.share.cancel', 'Cancel')}
       </Button>
     )
     primary = needsSignIn ? (
-      <OrcaCloudSignInButton disabled={busy} onSignedIn={onReload}>
+      <OrcaCloudSignInButton
+        className="max-w-full whitespace-normal"
+        disabled={busy}
+        onSignedIn={onReload}
+      >
         <Share2 />
         {t('bots.share.signInToPublish', 'Sign in to publish')}
       </OrcaCloudSignInButton>
     ) : (
-      <Button type="button" disabled={off || read.kind !== 'read'} onClick={onPublish}>
-        {busy ? <Loader2 className="animate-spin" /> : <Share2 />}
-        {busy
+      <Button
+        type="button"
+        className="max-w-full whitespace-normal"
+        disabled={off || read.kind !== 'read'}
+        onClick={onPublish}
+      >
+        {publishing ? <Loader2 className="animate-spin" /> : <Share2 />}
+        {publishing
           ? t('bots.share.publishing', 'Publishing…')
           : t('bots.share.publishLink', 'Publish link')}
       </Button>
     )
   }
+  const saveRow =
+    onSaveFile && phase.kind === 'idle' ? (
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-border/70 bg-muted/30 px-2.5 py-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="max-w-full whitespace-normal"
+          disabled={off || fileExportBlocked}
+          onClick={onSaveFile}
+        >
+          {savingFile ? <Loader2 className="animate-spin" /> : <Download />}
+          {savingFile
+            ? t('bots.fileExport.saving', 'Saving…')
+            : t('bots.fileExport.save', 'Save file…')}
+        </Button>
+        <span className="min-w-0 flex-1 basis-40 text-xs leading-4 text-muted-foreground">
+          {fileExportBlocked
+            ? t(
+                'bots.fileExport.onlyOwnSkills',
+                'Bot files can include only this bot’s own skills. Untick project skills to save.'
+              )
+            : t(
+                'bots.fileExport.saveHint',
+                'Saves only to this computer. It does not publish or change an existing link; send the .orca-bot file yourself.'
+              )}
+        </span>
+      </div>
+    ) : null
   return (
     <div className={cn(FOOT, 'flex-wrap')}>
+      {saveRow}
       {signInNotice}
       {link && !error ? (
         <Button
           type="button"
           variant="ghost-destructive"
-          className="-ml-2.5"
+          className="-ml-2.5 max-w-full whitespace-normal"
           disabled={busy}
           onClick={() => setPhase({ kind: 'confirmStop' })}
         >
@@ -257,7 +338,7 @@ export function Footer({
         </Button>
       ) : null}
       {message}
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
         {second}
         {primary}
       </div>

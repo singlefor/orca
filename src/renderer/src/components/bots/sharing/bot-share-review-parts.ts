@@ -11,6 +11,7 @@ export type BotShareReviewList =
   | 'automations'
   | 'tools'
   | 'accounts'
+  | 'note'
   | 'memory'
   | 'check'
   | 'leftOut'
@@ -48,8 +49,10 @@ export function reviewByline(review: BotShareReview): string {
     { month: 'short', day: 'numeric', year: 'numeric' },
     getIntlLocale()
   ).format(new Date(review.publishedAt))
-  return translate('bots.share.review.byline', '{{who}} · {{date}} · Not reviewed', {
-    who: review.publisher ?? translate('bots.share.review.someone', 'Someone'),
-    date
-  })
+  return review.origin === 'file'
+    ? translate('bots.fileImport.byline', 'From a Bot file · {{date}} · Not reviewed', { date })
+    : translate('bots.share.review.byline', '{{who}} · {{date}} · Not reviewed', {
+        who: review.publisher ?? translate('bots.share.review.someone', 'Someone'),
+        date
+      })
 }

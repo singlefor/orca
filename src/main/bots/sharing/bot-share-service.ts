@@ -12,18 +12,11 @@ import {
 } from '../../../shared/bots/bot-share-status'
 import type { SkillCloudOperation } from '../../../shared/skills/sharing/skill-cloud-contract'
 import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
-import type { BotShareCandidates, BotShareSelection, NotedCandidate } from './bot-package-export'
+import type { BotShareCandidates, NotedCandidate } from './bot-package-export'
+import type { BotShareSelection } from './bot-package-manifest'
 import { restoredPicks, savedPicks } from './bot-share-outside-picks'
-import type {
-  BotCloudShare,
-  BotCloudVersion,
-  BotShareClient,
-  BotShareMoved
-} from './bot-share-client'
-import {
-  BOT_SHARE_RECEIVE_ERRORS,
-  type BotShareReview
-} from '../../../shared/bots/bot-share-received'
+import type { BotCloudVersion, BotShareClient, BotShareMoved } from './bot-share-client'
+import type { BotShareReview } from '../../../shared/bots/bot-share-received'
 import {
   classifyBotShareReviewFailure,
   fetchSharedBot,
@@ -39,16 +32,17 @@ import { listedShareOwner } from './bot-share-stop'
 import { botSharePartFiles } from './bot-share-part-view'
 import { BotShareSkillReads, type BotShareSkillsRead } from './bot-share-skill-reads'
 import type { BotShareable } from './bot-share-sources'
-import type { BotSharePicks } from '../../../shared/bots/bot-share-picks'
 import type { BotSharePicksStore } from './bot-share-picks-store'
-
-export type BotSharePublished = { share: BotCloudShare; version: BotCloudVersion }
-
-/** A built candidate, and with `last` asked, the picks and note it was built from. */
-export type BotSharePrepared = { candidate: BotShareCandidateSummary; last?: BotSharePicks }
+import { requireShareableCandidate, reviewBotFile, saveReviewedBotFile } from './bot-file-transfer'
+import { reviewedBotRecipient } from './bot-share-reviewed'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { explicitFileSelection } from './bot-file-selection'
+import { BotSharePinnedVersions } from './bot-share-pinned-versions'
+import type { BotSharePrepared, BotSharePublished } from './bot-share-service-types'
 
 export class BotShareService {
-  private readonly reviews = new BotShareReviews()
+  private readonly reviews: BotShareReviews
+  private readonly pinnedVersions = new BotSharePinnedVersions()
   /** The skills each open Share dialog listed, so its picks don't walk every skill folder again. */
   private readonly skillReads = new BotShareSkillReads()
 
@@ -62,8 +56,12 @@ export class BotShareService {
       picks?: BotSharePicksStore
       /** Where a received bot downloads; absent where nothing is received (tests of sharing). */
       download?: BotShareDownloadPolicy
+      /** Review cache, injectable for budget and lifecycle tests. */
+      reviews?: BotShareReviews
     }
-  ) {}
+  ) {
+    this.reviews = deps.reviews ?? new BotShareReviews()
+  }
 
   /** The candidate the owner reviews. A local preview uses a temporary package id until publish. With
    *  `last`, it is built from the picks and note the bot was last published with, when there are any.
@@ -71,26 +69,51 @@ export class BotShareService {
   async prepare(
     bot: Bot,
     selection: BotShareSelection,
-    options: { setupNote?: string; last?: boolean; localOnly?: boolean } & BotShareSkillsRead = {}
+    options: {
+      setupNote?: string
+      last?: boolean
+      localOnly?: boolean
+      /** Build the local-file candidate: Bot-owned explicit skills only, strict secret scan. */
+      fileExport?: boolean
+    } & BotShareSkillsRead = {}
   ): Promise<BotSharePrepared> {
     // Placed before any await, so the dialog's builds replace each other in the order they were asked
     // for, and an older build's candidate never replaces a newer one's.
     return this.skillReads.placed(bot.id, options, async (skills) => {
-      const saved = options.last ? ((await this.deps.picks?.get(bot.id)) ?? undefined) : undefined
-      const found = options.localOnly
-        ? null
-        : await this.deps.client.findPackageId(botPackageName(bot.id))
-      const shareable = await this.deps.readShareable(bot, skills)
+      const fileExport = options.fileExport === true
+      if (fileExport && bot.hostId !== LOCAL_EXECUTION_HOST_ID) {
+        throw new Error('bot-file-local-only')
+      }
+      // A file candidate never reads cloud picks or asks the cloud for a package id; those belong
+      // to link sharing, and a local export cannot depend on cloud state.
+      const saved =
+        !fileExport && options.last
+          ? ((await this.deps.picks?.get(bot.id)) ?? undefined)
+          : undefined
+      const found =
+        fileExport || options.localOnly
+          ? null
+          : await this.deps.client.findPackageId(botPackageName(bot.id))
+      const base = await this.deps.readShareable(bot, skills)
+      const shareable = fileExport
+        ? { ...base, skills: base.skills.filter((skill) => skill.homePath !== null) }
+        : base
       const last = saved && restoredPicks(saved, shareable)
+      const chosen = last?.selection ?? selection
+      const localSelection = fileExport ? explicitFileSelection(chosen, shareable) : chosen
       const candidate = await this.deps.candidates.prepare({
         bot,
         shareable,
-        selection: last?.selection ?? selection,
-        setupNote: last?.setupNote ?? options.setupNote,
+        selection: localSelection,
+        fileExport,
+        setupNote: fileExport ? options.setupNote : (last?.setupNote ?? options.setupNote),
         packageId: (found?.status === 'ok' && found.value) || randomUUID(),
         place: skills.build
       })
-      return last ? { candidate, last } : { candidate }
+      return {
+        candidate,
+        ...(fileExport ? { selection: localSelection } : last ? { last } : {})
+      }
     })
   }
 
@@ -134,29 +157,41 @@ export class BotShareService {
     }
   }
 
-  /** A review's content for Create, once the link is checked to still serve its version. */
-  async reviewed(reviewId: string): Promise<BotRecipientContent> {
-    const recipient = this.reviews.get(reviewId)
-    if (!recipient) {
-      throw new Error(BOT_SHARE_RECEIVE_ERRORS.expired)
-    }
-    const now = await this.deps.client.resolveShare(
-      recipient.source.shareId,
-      recipient.source.versionId
-    )
-    if (!now) {
-      throw new Error(BOT_SHARE_RECEIVE_ERRORS.stopped)
-    }
-    if ('moved' in now || now.versionId !== recipient.source.versionId) {
-      throw new Error(BOT_SHARE_RECEIVE_ERRORS.updated)
-    }
-    return recipient
+  /** Reads a user-chosen Bot file once into the same review model as a link. The renderer never supplies
+   *  archive paths or content; create later uses the stored copy even if the chosen file changes. */
+  async reviewFile(archivePath: string): Promise<BotShareReview> {
+    return reviewBotFile({
+      archivePath,
+      temporaryRoot: this.deps.download?.temporaryRoot,
+      reviews: this.reviews
+    })
   }
 
-  /** The bot's display name a link serves now; null when it can't be read. */
-  async displayName(shareId: string): Promise<string | null> {
-    const version = await this.deps.client.resolveShare(shareId).catch(() => null)
-    return version && !('moved' in version) ? version.manifest.displayName : null
+  /** Saves the exact candidate and note the owner confirmed, without a cloud operation. */
+  async saveFile(
+    bot: Bot,
+    reviewedId: string,
+    note: string,
+    archivePath: string
+  ): Promise<BotShareCandidateSummary> {
+    if (bot.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      throw new Error('bot-file-local-only')
+    }
+    const candidate = await this.noted(bot, reviewedId, note)
+    if (!candidate.fileExport) {
+      throw new Error(BOT_SHARE_ERRORS.prepareAgain)
+    }
+    return saveReviewedBotFile(candidate, archivePath)
+  }
+
+  /** Releases a review after Create succeeds, or when the owner closes or abandons the flow. */
+  releaseReview(reviewId: string): boolean {
+    return this.reviews.delete(reviewId)
+  }
+
+  /** A review's content for Create, once the link is checked to still serve its version. */
+  reviewed(reviewId: string): Promise<BotRecipientContent> {
+    return reviewedBotRecipient(this.reviews, this.deps.client, reviewId)
   }
 
   /** Every live link the owner has made for bots. A link whose bot isn't among `localBots` carries the bot's name as the link serves it, read
@@ -176,48 +211,23 @@ export class BotShareService {
         if (botId && share.name === botPackageName(botId)) {
           const pinned =
             share.canonical && share.pinnedVersionId
-              ? await this.pinned(share.id, share.pinnedVersionId)
+              ? await this.pinnedVersions.pinned(this.deps.client, share.id, share.pinnedVersionId)
               : {}
           return local.has(share.name)
             ? { ...share, ...pinned }
-            : { ...share, ...pinned, ...(await this.named(share.id)) }
+            : {
+                ...share,
+                ...pinned,
+                ...(await this.pinnedVersions.named(this.deps.client, share.id))
+              }
         }
         if (local.has(share.name)) {
           return share
         }
-        return { ...share, ...(await this.named(share.id)) }
+        return { ...share, ...(await this.pinnedVersions.named(this.deps.client, share.id)) }
       })
     )
     return { status: 'ok', value }
-  }
-
-  private async named(shareId: string): Promise<Pick<BotOwnedShare, 'displayName'>> {
-    const displayName = await this.displayName(shareId)
-    return displayName ? { displayName } : {}
-  }
-
-  /** A version never changes, so each is read from its link once. */
-  private readonly pinnedVersions = new Map<
-    string,
-    Pick<BotOwnedShare, 'pinnedPublishedAt' | 'pinnedDigest'>
-  >()
-
-  /** When a link's version was published and its digest, read from the link; nothing when unread. */
-  private async pinned(
-    shareId: string,
-    versionId: string
-  ): Promise<Pick<BotOwnedShare, 'pinnedPublishedAt' | 'pinnedDigest'>> {
-    const known = this.pinnedVersions.get(versionId)
-    if (known) {
-      return known
-    }
-    const version = await this.deps.client.resolveShare(shareId, versionId).catch(() => null)
-    if (!version || 'moved' in version) {
-      return {}
-    }
-    const pinned = { pinnedPublishedAt: version.publishedAt, pinnedDigest: version.packageDigest }
-    this.pinnedVersions.set(versionId, pinned)
-    return pinned
   }
 
   release(candidateId: string): Promise<void> {
@@ -321,11 +331,7 @@ export class BotShareService {
     bot: Bot,
     candidate: NotedCandidate
   ): Promise<SkillCloudOperation<BotCloudVersion>> {
-    const secrets = candidate.content.flags.filter((flag) => flag.kind === 'secret')
-    if (secrets.length > 0) {
-      const inNote = secrets.every((flag) => flag.where === 'bot.json#setupNote')
-      throw new Error(inNote ? BOT_SHARE_ERRORS.noteSecret : BOT_SHARE_ERRORS.blocked)
-    }
+    requireShareableCandidate(candidate)
     const found = await this.deps.client.findPackageId(botPackageName(bot.id))
     if (found.status !== 'ok') {
       return found

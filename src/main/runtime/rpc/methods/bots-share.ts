@@ -42,13 +42,14 @@ export const BOT_SHARE_METHODS = [
     share: 'not-shared',
     params: BotSharePrepare,
     handler: async (
-      { botId, setupNote, last, localOnly, skillsSession, reuseSkills, ...selection },
+      { botId, setupNote, last, localOnly, fileExport, skillsSession, reuseSkills, ...selection },
       context
     ) =>
       (await context.runtime.botShares()).prepare(authorizedBot(context, botId), selection, {
         setupNote,
         last,
         localOnly,
+        fileExport,
         session: skillsSession,
         reuseSkills
       })

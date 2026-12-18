@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises'
 import { textLineCount } from '../../../shared/bots/bot-text-scan'
 import type { BotShareAvailable, BotShareCandidateSummary } from '../../../shared/bots/bot-package'
-import type { BotShareSelection } from './bot-package-export'
+import type { BotShareSelection } from './bot-package-manifest'
 import type { BotPackageContent } from './bot-package-content'
 import type { BotShareable } from './bot-share-sources'
 

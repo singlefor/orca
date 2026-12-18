@@ -7,7 +7,7 @@ import type { NewBotShareSource } from './new-bot-from-share'
 /** The dialog's one link line, in place of a description: whose link it is. */
 export function useShareOrigin(source: NewBotShareSource | undefined): string | undefined {
   const t = useTranslate()
-  if (!source) {
+  if (!source || source.review.origin === 'file') {
     return undefined
   }
   const who = source.review.publisher

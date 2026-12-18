@@ -22,6 +22,8 @@ export type BotShareCreateDeps = BotPackageApplyDeps & {
   bots: Pick<BotController, 'create' | 'delete' | 'setAvatarImage'>
   /** The reviewed content, once the link is checked to still serve it; throws the receive errors. */
   reviewed: (reviewId: string) => Promise<BotRecipientContent>
+  /** Drops the review from main's cache once Create has committed. */
+  release?: (reviewId: string) => void | Promise<void>
 }
 
 /** What the sharer's bot used that this owner sets up themselves. The note is the sharer's own words. */
@@ -68,17 +70,19 @@ export async function createBotFromShare(
   const { source } = recipient
   const bot = await deps.bots.create(
     { ...lookForOlderClient(params, fromShare, recipient.bot), ...params, agent },
-    {
-      sharedFrom: {
-        shareId: source.shareId,
-        packageId: source.packageId,
-        versionId: source.versionId,
-        sharedBy: source.publisher,
-        sharedAt: source.publishedAt
-      }
-    }
+    source.origin === 'link'
+      ? {
+          sharedFrom: {
+            shareId: source.shareId,
+            packageId: source.packageId,
+            versionId: source.versionId,
+            sharedBy: source.publisher,
+            sharedAt: source.publishedAt
+          }
+        }
+      : { fromLocalFile: true }
   )
-  return applyBotPackage(
+  const made = await applyBotPackage(
     deps,
     bot,
     {
@@ -93,4 +97,7 @@ export async function createBotFromShare(
         ? await deps.bots.setAvatarImage(made.id, Buffer.from(recipient.avatarBase64, 'base64'))
         : made
   )
+  // Committed: a cache-release failure must not turn a made bot into a failed Create.
+  await Promise.resolve(deps.release?.(fromShare.reviewId)).catch(() => undefined)
+  return made
 }

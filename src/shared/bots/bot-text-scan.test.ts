@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { BOT_TEXT_LEFT_OUT, redactBotText, scanBotText } from './bot-text-scan'
+import {
+  assertBotTextScanBudget,
+  BOT_TEXT_LEFT_OUT,
+  BOT_TEXT_MAX_LINE_LENGTH,
+  BOT_TEXT_MAX_LINES,
+  redactBotText,
+  scanBotText
+} from './bot-text-scan'
 
 describe('secret lines left out of bot text', () => {
   it('leaves out lines that look like they hold a secret, and keeps the rest', () => {
@@ -163,5 +170,79 @@ describe('flags on bot text', () => {
     expect(kindsOn(`Joined${char(0x200d)}here`)).toEqual([['hidden-unicode', 2]])
     expect(kindsOn(`Bell${char(0x07)}`)).toEqual([['hidden-unicode', 2]])
     expect(kindsOn('Indented\twith a tab\r')).toEqual([])
+  })
+})
+
+describe('local-file strict boundary and redaction relationship', () => {
+  const strictSecret = (line: string) =>
+    scanBotText(line, { strict: true }).some((flag) => flag.kind === 'secret')
+  const redacts = (line: string) => redactBotText(line).leftOut > 0
+
+  // Rows: [line, redacted by redactBotText, blocked as secret by strict local-file scan]
+  const syntheticSlackWebhook = [
+    'https://hooks.slack.com',
+    'services',
+    'T00000000',
+    'B00000000',
+    'XXXXXXXXXXXXXXXXXXXXXXXX'
+  ].join('/')
+  const rows: [string, boolean, boolean][] = [
+    ['DATABASE_PASSWORD=canary-env', true, true],
+    ['{"accessToken":"canary-camel"}', true, true],
+    ['Authorization: Bearer canary-bearer', true, true],
+    ['Use xoxb-1234567890-abcdef in a pinch', true, true],
+    ['-----BEGIN PRIVATE KEY-----', true, true],
+    ['MCP at https://api.example.com/mcp?key=canary-query', false, true],
+    ['https://user:canary-pass@example.com/mcp', true, true],
+    [syntheticSlackWebhook, false, true],
+    [
+      'https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+      false,
+      true
+    ],
+    ['FREQ=WEEKLY;BYDAY=MO;BYHOUR=9', true, false],
+    ['See /Users/alice/notes and https://example.com/docs for the runbook.', false, false],
+    ['Use https://hooks.slack.com/services/help for setup.', false, false]
+  ]
+
+  it('blocks every redacted credential shape while sparing schedule RRULEs and normal prose', () => {
+    for (const [line, redacted, blocked] of rows) {
+      expect(redacts(line), `redact ${line}`).toBe(redacted)
+      expect(strictSecret(line), `strict ${line}`).toBe(blocked)
+    }
+    expect(redactBotText('MCP at https://api.example.com/mcp?key=canary-query').text).toBe(
+      'MCP at https://api.example.com/mcp?…'
+    )
+  })
+
+  it('keeps the non-strict cloud scan compatible with the local strict boundary', () => {
+    expect(scanBotText('DATABASE_PASSWORD=canary-env').some((flag) => flag.kind === 'secret')).toBe(
+      false
+    )
+    expect(
+      scanBotText('https://api.example.com/mcp?key=canary').some((flag) => flag.kind === 'secret')
+    ).toBe(true)
+    expect(
+      scanBotText(syntheticSlackWebhook, {
+        strict: true
+      }).some((flag) => flag.kind === 'secret')
+    ).toBe(true)
+  })
+
+  it('refuses text beyond the linear scan budget', () => {
+    expect(() =>
+      assertBotTextScanBudget([{ path: 'SOUL.md', text: 'a'.repeat(BOT_TEXT_MAX_LINE_LENGTH + 1) }])
+    ).toThrow('bot-package-text-limit')
+    expect(() =>
+      assertBotTextScanBudget([
+        { path: 'SOUL.md', text: `${'line\n'.repeat(BOT_TEXT_MAX_LINES)}tail` }
+      ])
+    ).toThrow('bot-package-text-limit')
+    expect(() =>
+      assertBotTextScanBudget([{ path: 'SOUL.md', text: `${'line\n'.repeat(1000)}tail` }])
+    ).not.toThrow()
+    expect(() => scanBotText('x'.repeat(BOT_TEXT_MAX_LINE_LENGTH + 1))).toThrow(
+      'bot-package-text-limit'
+    )
   })
 })

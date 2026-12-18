@@ -28,8 +28,10 @@ import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
+import { registerBotFileHandlers } from './bot-files'
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
+  registerBotFileHandlers(runtime)
   void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
   const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()

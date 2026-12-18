@@ -213,7 +213,11 @@ export function BotShareReceiveFlow({
       return <AlreadyHave bot={step.bot} onReviewAgain={reviewAgain(step.shareId)} />
     case 'stopped':
       return <Stopped />
-    case 'review':
+    case 'review': {
+      const shareId = step.review.shareId
+      if (!shareId) {
+        return null
+      }
       return (
         <BotShareReviewDialog
           review={step.review}
@@ -221,11 +225,16 @@ export function BotShareReceiveFlow({
           onToolIdsChange={setToolIds}
           updated={step.updated}
           onCreate={() => setStep({ kind: 'create', review: step.review })}
-          onReviewAgain={reviewAgain(step.review.shareId)}
+          onReviewAgain={reviewAgain(shareId)}
           onClose={closeBotShareLink}
         />
       )
-    case 'create':
+    }
+    case 'create': {
+      const shareId = step.review.shareId
+      if (!shareId) {
+        return null
+      }
       return (
         <NewBotFromShare
           review={step.review}
@@ -239,7 +248,7 @@ export function BotShareReceiveFlow({
                   ? // Main no longer holds what was shown: show the link again, as it is now.
                     {
                       kind: 'loading',
-                      shareId: step.review.shareId,
+                      shareId,
                       again: true
                     }
                   : { kind: 'review', review: step.review, updated: true }
@@ -247,5 +256,6 @@ export function BotShareReceiveFlow({
           }
         />
       )
+    }
   }
 }

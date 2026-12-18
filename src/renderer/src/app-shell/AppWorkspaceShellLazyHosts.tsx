@@ -18,6 +18,7 @@ import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
+import { useBotFileImportRequest } from '@/components/bots/sharing/bot-file-import-open'
 import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
@@ -53,6 +54,11 @@ const BotShareReceiveFlow = lazy(() =>
     default: module.BotShareReceiveFlow
   }))
 )
+const BotFileImportFlow = lazy(() =>
+  import('../components/bots/sharing/BotFileImportFlow').then((module) => ({
+    default: module.BotFileImportFlow
+  }))
+)
 const GitHubInstallMount = lazy(() =>
   import('../components/bots/github/GitHubInstallMount').then((module) => ({
     default: module.GitHubInstallMount
@@ -64,6 +70,15 @@ function BotShareReceiveMount(): React.JSX.Element | null {
   return request ? (
     <Suspense fallback={null}>
       <BotShareReceiveFlow key={request.key} request={request} />
+    </Suspense>
+  ) : null
+}
+
+function BotFileImportMount(): React.JSX.Element | null {
+  const request = useBotFileImportRequest()
+  return request ? (
+    <Suspense fallback={null}>
+      <BotFileImportFlow key={request} request={request} />
     </Suspense>
   ) : null
 }
@@ -295,6 +310,7 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
   return (
     <>
       <BotShareReceiveMount />
+      <BotFileImportMount />
       <BotTemplatesMount />
       <HandToBotMount />
       <SlackSetupMount />

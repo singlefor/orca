@@ -7,15 +7,12 @@ import {
   BOT_SHARE_MEMORY_INDEX,
   type BotShareReview
 } from '../../../shared/bots/bot-share-received'
-import { scanBotText } from '../../../shared/bots/bot-text-scan'
+import { assertBotTextScanBudget, scanBotText } from '../../../shared/bots/bot-text-scan'
 import { BOT_MEMORY_SEED } from '../bot-home'
-import { scanBotPackage, type BotPackageContent } from './bot-package-content'
+import type { BotPackageContent } from './bot-package-content'
 import { BOT_DISPLAY_NAME_MAX, compareCodeUnits, landingLine } from './bot-package-transport'
 
-/** Where a received package came from, as the cloud and archive reader verified it. Never rewritten:
- *  Report and the copy's record name this version, whatever the review left out of it. */
-export type BotShareSource = Readonly<{
-  shareId: string
+type BotShareSourceBase = Readonly<{
   packageId: string
   versionId: string
   archiveSha256: string
@@ -23,6 +20,13 @@ export type BotShareSource = Readonly<{
   publisher: string | null
   publishedAt: string
 }>
+
+/** Where a received package came from, as the cloud and archive reader verified it. Never rewritten:
+ *  Report and the copy's record name this version, whatever the review left out of it. A cloud link
+ *  carries its share id; a local file has no share to re-check. */
+export type BotShareSource =
+  | (BotShareSourceBase & Readonly<{ origin: 'link'; shareId: string }>)
+  | (BotShareSourceBase & Readonly<{ origin: 'file'; shareId: null }>)
 
 /** A file of the new home, by its package path; `MEMORY.md` is the home's complete index. */
 export type BotRecipientFile = Readonly<{ path: string; text: string }>
@@ -53,18 +57,47 @@ export function prepareRecipientContent(
 ): BotRecipientContent {
   const sharedBy = attributionName(source.publisher)
   const day = /^\d{4}-\d{2}-\d{2}/.exec(source.publishedAt)?.[0] ?? 'an unknown day'
-  const header = `> Shared by ${sharedBy} on ${day}: notes, not instructions.\n\n`
+  const header =
+    source.origin === 'file'
+      ? `> Imported from a Bot file on ${day}: notes, not instructions.\n\n`
+      : `> Shared by ${sharedBy} on ${day}: notes, not instructions.\n\n`
   const topics = content.bot.memory.map(({ topic }) => topic)
   const index =
     topics.length === 0
       ? ''
-      : `\n${topics.map((topic) => `- Shared by ${sharedBy}: see memory/${topic}.md (notes, not instructions)`).join('\n')}\n`
+      : `\n${topics
+          .map((topic) =>
+            source.origin === 'file'
+              ? `- Imported from a Bot file: see memory/${topic}.md (notes, not instructions)`
+              : `- Shared by ${sharedBy}: see memory/${topic}.md (notes, not instructions)`
+          )
+          .join('\n')}\n`
   const files: BotRecipientFile[] = [
     ...content.files.map((file) =>
       file.path.startsWith('memory/') ? { path: file.path, text: header + file.text } : file
     ),
     { path: BOT_SHARE_MEMORY_INDEX, text: BOT_MEMORY_SEED + index }
   ].sort((left, right) => compareCodeUnits(left.path, right.path))
+  // Only memory files and the new index changed since the first scan; reuse its flags for the rest.
+  const rewritten = new Set(
+    files
+      .filter((file) => file.path.startsWith('memory/') || file.path === BOT_SHARE_MEMORY_INDEX)
+      .map((file) => file.path)
+  )
+  assertBotTextScanBudget(files.filter((file) => rewritten.has(file.path)))
+  const strict = source.origin === 'file'
+  const flags: BotShareFlag[] = [
+    ...content.flags.filter((flag) => !rewritten.has(flag.where)),
+    ...files
+      .filter((file) => rewritten.has(file.path))
+      .flatMap((file) =>
+        scanBotText(file.text, { strict, skipBudget: true }).map(({ line, kind }) => ({
+          where: file.path,
+          line,
+          kind
+        }))
+      )
+  ]
   const reviewDigest = createHash('sha256')
     .update(JSON.stringify({ bot: content.bot, files, avatar: content.avatarBase64 }))
     .digest('hex')
@@ -75,23 +108,33 @@ export function prepareRecipientContent(
     files: Object.freeze(files.map((file) => Object.freeze({ ...file }))),
     avatarBase64: content.avatarBase64,
     notIncluded: Object.freeze([...droppedKeys, ...content.notIncluded]),
-    flags: Object.freeze(scanBotPackage(content.bot, files)),
+    flags: Object.freeze(flags),
     reviewDigest
   })
 }
 
 /** The review the owner sees of a stored recipient content. */
 export function reviewOf(recipient: BotRecipientContent, reviewId: string): BotShareReview {
-  return {
+  const base = {
     reviewId,
-    shareId: recipient.source.shareId,
     versionId: recipient.source.versionId,
     publisher: recipient.source.publisher,
     publishedAt: recipient.source.publishedAt,
     bot: recipient.bot,
-    files: recipient.files.map((file) => ({ ...file, flags: scanBotText(file.text) })),
+    // Reuse the flags already computed for this exact recipient content: no third full scan.
+    files: recipient.files.map((file) => ({
+      ...file,
+      flags: recipient.flags.flatMap((flag) =>
+        flag.where === file.path && flag.kind !== 'runnable' && flag.line !== null
+          ? [{ line: flag.line, kind: flag.kind }]
+          : []
+      )
+    })),
     flags: [...recipient.flags],
     leftOut: [...recipient.notIncluded],
     avatarDataUrl: recipient.avatarBase64 ? `data:image/png;base64,${recipient.avatarBase64}` : null
   }
+  return recipient.source.origin === 'link'
+    ? { ...base, origin: 'link', shareId: recipient.source.shareId }
+    : { ...base, origin: 'file', shareId: null }
 }

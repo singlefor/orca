@@ -11,7 +11,11 @@ import {
   type BotPackageV1,
   type BotShareFlag
 } from '../../../shared/bots/bot-package'
-import { scanBotText, withoutUnsafeText } from '../../../shared/bots/bot-text-scan'
+import {
+  assertBotTextScanBudget,
+  scanBotText,
+  withoutUnsafeText
+} from '../../../shared/bots/bot-text-scan'
 import { compareCodeUnits } from './bot-package-transport'
 import { stripPngMetadata } from './png-metadata-strip'
 
@@ -141,14 +145,25 @@ function manifestStrings(value: unknown, path: string[] = []): [string, string][
 /** The safety check of a manifest and files exactly as given. */
 export function scanBotPackage(
   bot: BotPackageV1,
-  files: readonly BotPackageFile[]
+  files: readonly BotPackageFile[],
+  options: { strict?: boolean } = {}
 ): BotShareFlag[] {
+  assertBotTextScanBudget(files)
+  const scanOptions = { ...options, skipBudget: true }
   return [
     ...manifestStrings(bot).flatMap(([field, text]) =>
-      scanBotText(text).map(({ line, kind }) => ({ where: `bot.json#${field}`, line, kind }))
+      scanBotText(text, { ...scanOptions, skipBudget: false }).map(({ line, kind }) => ({
+        where: `bot.json#${field}`,
+        line,
+        kind
+      }))
     ),
     ...files.flatMap((file) =>
-      scanBotText(file.text).map(({ line, kind }) => ({ where: file.path, line, kind }))
+      scanBotText(file.text, scanOptions).map(({ line, kind }) => ({
+        where: file.path,
+        line,
+        kind
+      }))
     )
   ]
 }
@@ -167,6 +182,8 @@ function freeze<T>(value: T): T {
 export function buildBotPackageContent(input: {
   bot: BotPackageV1
   files: readonly BotPackageRawFile[]
+  /** Local Bot files inherit redaction's conservative secret-line boundary. */
+  strictSecrets?: boolean
 }): BotPackageContent {
   const notIncluded: string[] = []
   const raw = new Map(input.files.map((file) => [file.path, file.bytes]))
@@ -262,6 +279,6 @@ export function buildBotPackageContent(input: {
     files,
     avatarBase64,
     notIncluded,
-    flags: scanBotPackage(bot, files)
+    flags: scanBotPackage(bot, files, { strict: input.strictSecrets === true })
   })
 }

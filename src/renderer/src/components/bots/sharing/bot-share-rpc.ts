@@ -14,7 +14,10 @@ import type {
 import type { BotOwnedShare } from '../../../../../shared/bots/bot-share-status'
 import type { BotSharePicks } from '../../../../../shared/bots/bot-share-picks'
 import type { BotShareOutsidePick } from '../../../../../shared/bots/bot-share-skill-picks'
-import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
+import {
+  normalizeBotShareReview,
+  type BotShareReview
+} from '../../../../../shared/bots/bot-share-received'
 import type { SkillCloudOperation } from '../../../../../shared/skills/sharing/skill-cloud-contract'
 
 /** What the owner ticked; an absent list shares all of that part, except memory (off unless named). */
@@ -26,6 +29,7 @@ export type BotShareSelection = {
   schedules?: string[]
   eventSuggestions?: string[]
   memory?: string[]
+  purpose?: string
 }
 
 export type BotSharePublished = {
@@ -45,7 +49,7 @@ async function value<T>(operation: Promise<SkillCloudOperation<T>>): Promise<T> 
 }
 
 /** A built candidate; with `last`, the picks and note the bot was last published with, when its
- *  host remembers them (an older host never does). */
+ *  host remembers them (an older host never does). `selection` is the explicit set it was built from. */
 export function prepareBotShare(
   bot: BotRef,
   selection: BotShareSelection,
@@ -53,11 +57,17 @@ export function prepareBotShare(
     setupNote?: string
     last?: boolean
     localOnly?: boolean
+    /** Build the local-file candidate from explicit selection lists. */
+    fileExport?: boolean
     /** The dialog this build is for, and whether only its picks changed. */
     skillsSession?: string
     reuseSkills?: boolean
   } = {}
-): Promise<{ candidate: BotShareCandidateSummary; last?: BotSharePicks }> {
+): Promise<{
+  candidate: BotShareCandidateSummary
+  selection?: BotShareSelection
+  last?: BotSharePicks
+}> {
   return callBotRpc(bot, 'bots.share.prepare', { botId: bot.id, ...selection, ...options })
 }
 
@@ -158,5 +168,5 @@ export async function reviewBotShare(
     'bots.share.review',
     { shareId, versionId }
   )
-  return result.review
+  return result.review ? normalizeBotShareReview(result.review) : null
 }

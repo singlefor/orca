@@ -110,6 +110,26 @@ export type ReadBotPackage = {
   compressedBytes: number
 }
 
+/** Node zlib decode failures (empty, non-gzip, truncated, checksum) are a damaged package, not a
+ *  transient failure: IPC and cloud review both classify them as invalid. */
+export function normalizeArchiveError(error: unknown): Error {
+  const failure = error instanceof Error ? error : new Error(String(error))
+  const code =
+    failure && typeof failure === 'object' && 'code' in failure
+      ? (failure as { code?: unknown }).code
+      : null
+  if (
+    failure.name === 'ZlibError' ||
+    (typeof code === 'string' && (code.startsWith('Z_') || code.startsWith('ERR_ZLIB'))) ||
+    /unexpected end of file|incorrect header check|invalid distance|incorrect data check/i.test(
+      failure.message
+    )
+  ) {
+    return new Error('bot-package-invalid')
+  }
+  return failure
+}
+
 /** Unpacks an archive into a new folder: each declared file, its hash checked, nothing else. */
 export async function readBotPackageArchive(input: {
   archivePath: string
@@ -121,9 +141,13 @@ export async function readBotPackageArchive(input: {
     archiveSha256?: string
   }
 }): Promise<ReadBotPackage> {
-  const archive = await openSkillTarGzip(input.archivePath)
+  let archive: Awaited<ReturnType<typeof openSkillTarGzip>> | null = null
   let created = false
   try {
+    archive = await openSkillTarGzip(input.archivePath)
+    // A decode failure can reject the identity promise before the reader reports it; keep that
+    // rejection observed and still surface it through the reader's own error path.
+    void archive.archiveIdentity.catch(() => undefined)
     await mkdir(input.destinationDirectory, { mode: 0o700 })
     created = true
     const transport = parseBotTransportManifest(
@@ -177,9 +201,9 @@ export async function readBotPackageArchive(input: {
     requireDeclaredParts(bot, transport.files)
     return { transport, bot, droppedKeys, ...identity }
   } catch (error) {
-    const failure = error instanceof Error ? error : new Error(String(error))
-    archive.abort(failure)
-    await archive.archiveIdentity.catch(() => undefined)
+    const failure = normalizeArchiveError(error)
+    archive?.abort(failure)
+    await archive?.archiveIdentity.catch(() => undefined)
     if (created) {
       await rm(input.destinationDirectory, { recursive: true, force: true })
     }

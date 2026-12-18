@@ -41,6 +41,7 @@ export function reviewPageTitle(
     automations: t('bots.share.automations', 'Automations'),
     tools: t('bots.share.tools', 'Tools'),
     accounts: t('bots.share.review.accounts', 'Accounts to connect'),
+    note: t('bots.share.setupNote', 'Setup note'),
     memory: t('bots.share.memory', 'Memory'),
     check: t('bots.share.safetyCheck', 'Safety check'),
     leftOut: t('bots.share.review.leftOut', 'Left out')
@@ -69,6 +70,11 @@ export function BotShareReviewOverview({ ctx }: { ctx: BotShareReviewContext }):
   const automations = bot.schedules.length + bot.eventSuggestions.length
   const accounts = reviewAccounts(review)
   const count = (value: number) => (value > 0 ? String(value) : t('bots.share.review.none', 'None'))
+  const noteWords = bot.setupNote?.trim().split(/\s+/).filter(Boolean) ?? []
+  const noteValue =
+    noteWords.length === 0
+      ? t('bots.share.review.none', 'None')
+      : `${noteWords.slice(0, 5).join(' ')}${noteWords.length > 5 ? '…' : ''}`
   return (
     <div>
       <BotShareRow
@@ -107,6 +113,14 @@ export function BotShareReviewOverview({ ctx }: { ctx: BotShareReviewContext }):
         flag={flagOf(spots, 'note')}
         onOpen={accounts.length > 0 || bot.setupNote ? list('accounts') : undefined}
       />
+      {review.origin === 'file' && bot.setupNote ? (
+        <BotShareRow
+          title={t('bots.share.setupNote', 'Setup note')}
+          value={noteValue}
+          flag={flagOf(spots, 'note')}
+          onOpen={list('note')}
+        />
+      ) : null}
       <BotShareRow
         title={t('bots.share.memory', 'Memory')}
         value={
@@ -296,6 +310,8 @@ export function BotShareReviewList({
       return <ToolsList ctx={ctx} />
     case 'accounts':
       return <AccountsList ctx={ctx} />
+    case 'note':
+      return <BotShareFileList files={reviewPartFiles(ctx.review, 'note')} showNames={false} />
     case 'memory':
       return (
         <>

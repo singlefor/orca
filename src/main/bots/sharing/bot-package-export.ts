@@ -5,87 +5,25 @@ import { readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import {
-  BOT_PACKAGE_PURPOSE_MAX,
-  BOT_PACKAGE_SCHEMA_VERSION,
-  BOT_PACKAGE_SETUP_NOTE_MAX,
   BotPackageV1Schema,
   type BotPackageV1,
   type BotShareCandidateSummary
 } from '../../../shared/bots/bot-package'
 import { botPackageName } from '../../../shared/bots/bot-share-status'
-import {
-  pickedSkillNames,
-  type BotShareOutsidePick
-} from '../../../shared/bots/bot-share-skill-picks'
 import { writeBotPackageArchive } from './bot-package-archive'
 import { scanBotText } from '../../../shared/bots/bot-text-scan'
-import {
-  buildBotPackageContent,
-  withoutHiddenCharacters,
-  type BotPackageContent
-} from './bot-package-content'
+import { buildBotPackageContent, type BotPackageContent } from './bot-package-content'
 import {
   rewrittenPaths,
   sharerRawFiles,
   withoutRefusedParts,
   writeContentFolder
 } from './bot-package-content-files'
-import { BOT_DISPLAY_NAME_MAX, isLandingText, landingLine } from './bot-package-transport'
-import { availableParts, picked, sharedAutomationIds } from './bot-share-available'
+import { BOT_DISPLAY_NAME_MAX, isLandingText } from './bot-package-transport'
+import { availableParts, sharedAutomationIds } from './bot-share-available'
 import { claimNewest } from './bot-share-skill-reads'
-import { deriveConnectors, type BotShareable } from './bot-share-sources'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-
-/** The owner's picks: absent lists share everything but memory, which is off unless named. */
-export type BotShareSelection = {
-  skills?: readonly string[]
-  tools?: readonly string[]
-  schedules?: readonly string[]
-  eventSuggestions?: readonly string[]
-  memory?: readonly string[]
-  /** The owner's ticks on skills linked into a project from outside it. */
-  outsideSkills?: readonly BotShareOutsidePick[]
-  purpose?: string
-}
-
-/** The bot.json for the owner's picks. */
-export function botPackageFor(
-  bot: Bot,
-  shareable: BotShareable,
-  selection: BotShareSelection
-): BotPackageV1 {
-  const strip = <T extends { automationId: string }>({ automationId: _id, ...part }: T) => part
-  const schedules = picked(shareable.schedules, selection.schedules, (entry) => entry.automationId)
-  const eventSuggestions = picked(
-    shareable.eventSuggestions,
-    selection.eventSuggestions,
-    (entry) => entry.automationId
-  )
-  return BotPackageV1Schema.parse({
-    schemaVersion: BOT_PACKAGE_SCHEMA_VERSION,
-    name: bot.name,
-    ...(shareable.avatar ? { avatar: shareable.avatar } : {}),
-    purpose: landingLine(selection.purpose ?? shareable.purpose, BOT_PACKAGE_PURPOSE_MAX),
-    agentHint: bot.agent,
-    skills: picked(
-      shareable.skills,
-      pickedSkillNames(selection.skills, shareable.skills, selection.outsideSkills),
-      (entry) => entry.name
-    ).map(({ name }) => ({ name })),
-    tools: picked(shareable.tools, selection.tools, (entry) => entry.name),
-    connectors: deriveConnectors(bot, { schedules, eventSuggestions }).map((kind) => ({ kind })),
-    schedules: schedules.map(strip),
-    eventSuggestions: eventSuggestions.map(strip),
-    memory: picked(shareable.memory, selection.memory ?? [], (entry) => entry.topic).map(
-      ({ topic }) => ({ topic })
-    )
-  })
-}
-
-/** The note as a link carries it. */
-function cleanNote(note: string): string {
-  return sliceAtCodeUnitLimit(withoutHiddenCharacters(note.trim()), BOT_PACKAGE_SETUP_NOTE_MAX)
-}
+import type { BotShareable } from './bot-share-sources'
+import { botPackageFor, cleanNote, type BotShareSelection } from './bot-package-manifest'
 
 const CANDIDATE_TTL_MS = 30 * 60 * 1000
 const MAX_CANDIDATES = 8
@@ -96,6 +34,9 @@ type Candidate = {
   selection: BotShareSelection
   /** What it was built from, for showing each part's exact text. */
   shareable: BotShareable
+  /** Built for a local `.orca-bot` file: explicit Bot-owned skills. The stricter secret boundary is
+   *  applied when writing, so cloud publishing from the same preview keeps its existing scan. */
+  fileExport: boolean
   summary: BotShareCandidateSummary
   archivePath: string
   /** The value the archive was packed from: what every page shows for a picked part. */
@@ -126,6 +67,8 @@ export class BotShareCandidates {
     shareable: BotShareable
     selection: BotShareSelection
     packageId: string
+    /** Built for a local `.orca-bot` file: explicit skills only. */
+    fileExport?: boolean
     /** Built in, so a candidate opened with the last published note digests as that version did. */
     setupNote?: string
     /** When it was asked for: one asked for before the bot's newest candidate never replaces it. */
@@ -135,12 +78,15 @@ export class BotShareCandidates {
   }
 
   private async build(input: Parameters<BotShareCandidates['prepare']>[0]) {
+    const fileExport = input.fileExport === true
+    const newestKey = `${input.bot.id}:${fileExport ? 'file' : 'cloud'}`
     // Checked here, where replacing runs in turn: an older build that finished late fails instead.
-    claimNewest(this.newest, input.bot.id, input.place)
+    claimNewest(this.newest, newestKey, input.place)
     await this.prune()
-    // One candidate per bot: a rebuild (a changed tick, a reopened dialog) replaces the last one.
+    // One candidate per bot and kind: a file export must not replace the cloud candidate the same
+    // preview is about to publish, and each kind replaces only its own last candidate.
     const previous = [...this.candidates.entries()].filter(
-      ([, entry]) => entry.botId === input.bot.id
+      ([, entry]) => entry.botId === input.bot.id && entry.fileExport === fileExport
     )
     await Promise.all(previous.map(([id]) => this.remove(id)))
     if (!isLandingText(input.bot.name, BOT_DISPLAY_NAME_MAX)) {
@@ -159,7 +105,13 @@ export class BotShareCandidates {
     // why; the candidate keeps the bot's own view of its parts for opening them.
     const packed = withoutRefusedParts(input.shareable, refused)
     const declared = withNote(botPackageFor(input.bot, packed, input.selection))
-    const content = buildBotPackageContent({ bot: declared, files: raw })
+    const content = buildBotPackageContent({
+      bot: declared,
+      files: raw,
+      // Local `.orca-bot` files inherit redaction's conservative secret boundary; cloud sharing
+      // keeps its existing scan so a local export cannot block an unchanged cloud operation.
+      strictSecrets: fileExport
+    })
     const overflowCount = Math.max(0, this.candidates.size - MAX_CANDIDATES + 1)
     for (const oldest of [...this.candidates.keys()].slice(0, overflowCount)) {
       await this.remove(oldest)
@@ -172,6 +124,7 @@ export class BotShareCandidates {
         botId: input.bot.id,
         selection: input.selection,
         shareable: input.shareable,
+        fileExport,
         summary: { packageId: input.packageId }
       },
       content,
@@ -212,7 +165,11 @@ export class BotShareCandidates {
     const where = 'bot.json#setupNote'
     const flags = [
       ...content.flags.filter((flag) => flag.where !== where),
-      ...scanBotText(setupNote).map(({ line, kind }) => ({ where, line, kind }))
+      ...scanBotText(setupNote, { strict: candidate.fileExport }).map(({ line, kind }) => ({
+        where,
+        line,
+        kind
+      }))
     ]
     const notedId = randomUUID()
     const noted = await this.pack(
@@ -237,6 +194,7 @@ export class BotShareCandidates {
       botId: string
       selection: BotShareSelection
       shareable: BotShareable
+      fileExport?: boolean
       summary: { packageId: string }
     },
     content: BotPackageContent,
@@ -246,6 +204,7 @@ export class BotShareCandidates {
     >
   ): Promise<Candidate> {
     const { botId, selection, shareable } = from
+    const fileExport = from.fileExport === true
     try {
       const { bot, flags } = content
       // The archive is packed from the value's bytes, so it holds exactly what the dialog shows.
@@ -291,6 +250,7 @@ export class BotShareCandidates {
         botId,
         selection,
         shareable,
+        fileExport,
         summary,
         archivePath: written.archivePath,
         content,

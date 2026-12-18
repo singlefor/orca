@@ -59,7 +59,10 @@ const retrying = new Set<string>()
 
 /** Sends the kickoff again when `kickoffNeedsRetry`; true when it did. */
 export async function retryBotKickoff(
-  bot: Pick<Bot, 'id' | 'name' | 'firstRun' | 'chatSessionId' | 'importedFrom' | 'sharedFrom'>,
+  bot: Pick<
+    Bot,
+    'id' | 'name' | 'firstRun' | 'chatSessionId' | 'importedFrom' | 'sharedFrom' | 'fromLocalFile'
+  >,
   deps: {
     /** Each send's body fingerprint, read before any row. */
     fingerprints: (
@@ -74,7 +77,7 @@ export async function retryBotKickoff(
   },
   asked = false
 ): Promise<boolean> {
-  if (!bot.firstRun || !bot.chatSessionId || retrying.has(bot.id)) {
+  if (bot.fromLocalFile || !bot.firstRun || !bot.chatSessionId || retrying.has(bot.id)) {
     return false
   }
   retrying.add(bot.id)

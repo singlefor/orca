@@ -291,6 +291,8 @@ export const BotSchema = lazyZodSchema(() =>
     importedFrom: BotImportedFromSchema.optional().catch(undefined),
     /** The shared link it was made from. */
     sharedFrom: BotSharedFromSchema.optional().catch(undefined),
+    /** Made from a local `.orca-bot` file: never auto-started, and no cloud link attribution. */
+    fromLocalFile: z.literal(true).optional().catch(undefined),
     /** The built-in template it was made from. */
     templateId: z.string().max(64).optional().catch(undefined),
     createdAt: z.number(),

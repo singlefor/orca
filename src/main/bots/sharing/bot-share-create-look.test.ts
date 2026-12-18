@@ -26,6 +26,7 @@ describe('a shared bot created by a client from before shared looks', () => {
     const recipient: BotRecipientContent = {
       kind: 'recipient',
       source: {
+        origin: 'link',
         shareId: 's1',
         packageId: 'p1',
         versionId: 'v1',

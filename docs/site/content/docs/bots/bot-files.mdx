@@ -1,0 +1,61 @@
+---
+title: Save and import a Bot file
+description: 'Save a local bot as an .orca-bot file, move it yourself, and review it before creating a new bot.'
+keywords: ['bots', 'orca-bot', 'export bot', 'import bot file', 'local bot file']
+---
+
+import { Callout } from '@/components/docs/prose'
+
+You can save a bot on this computer as an `.orca-bot` file, move that file yourself, and import it on another computer. The file is plain data: Orca does not publish it, and saving it does not change any existing Orca Cloud share link.
+
+## Save a Bot file
+
+1. On the computer where the bot lives, open its **Share bot** dialog. **Save file…** is available only for a bot on this computer.
+2. Choose the skills, tools, automations, memory and setup note to include. For a Bot file, only skills that belong to the bot and that you explicitly tick are included; skills found in linked projects are never added.
+3. Select **Save file…** and choose where to put the `.orca-bot` file.
+
+The file contains exactly the previewed selection. It does not contain tool commands, request-header values, connector authorizations, chat history, unselected memory or files outside the allowed bot files. Only Orca's internal metadata and package paths are restricted to allowable paths; paths you wrote yourself in normal bot text stay as written.
+
+If you choose a file that already exists, the system save dialog asks before replacing it. A failed save keeps the existing file and does not leave a partial temporary file behind.
+
+<Callout title="Saving is local only">
+  **Save file…** writes only to this computer. It does not publish the bot, upload the file, or
+  change an existing share link. Copy the `.orca-bot` file to the other computer yourself using
+  whatever method you trust.
+</Callout>
+
+## Import a Bot file
+
+1. On the other computer, open the **Bots** section and select **+**, then **New bot** → **From a file…**.
+2. Choose the `.orca-bot` file. Orca checks the file and shows a review of its name, purpose, full text, tools, schedules and anything left out.
+3. Review the content, choose which tools to allow, then select **Create bot…**.
+4. Pick the bot's name, agent and project in the regular New bot dialog, and select **Create**.
+
+The review works offline from a private snapshot of the chosen file: it verifies the local file's integrity and shows that snapshot. It does not contact Orca Cloud or re-check a remote source. If the original file is replaced later, the reviewed snapshot does not change.
+
+Only the final **Create** creates the bot, and it always creates a new bot on this computer. Cancelling, closing the review, or a failure at any earlier step creates nothing. If Create fails, Orca removes the partially created bot.
+
+## What import does and does not do
+
+- It creates the bot's files from the reviewed snapshot. It does not run skills, scripts or tools.
+- Automations arrive turned off. You turn them on yourself.
+- Connectors and tool sign-ins are not restored. Sign in to each service yourself.
+- A bot created from a file does not start a first chat turn automatically. Open its chat and send the first message when you are ready.
+- The setup note, if the sender wrote one, is shown in the review; it is the sender's text, not instructions from Orca.
+- Importing does not upload the file, publish the bot, or change any existing share link.
+
+## Secrets, damaged files and newer versions
+
+Orca scans for likely credentials and secrets before saving or importing a file, and refuses the file when it finds one. This includes common password or `Authorization: Bearer` values, environment-variable credentials, and credentials embedded in webhook URLs such as Slack or Discord webhooks. The check is best effort: it can miss a secret that does not look like one, and it can flag harmless text. A clean scan does not mean the file has no personal, internal or business-sensitive information, so review the preview before sending a file.
+
+If a file is refused because of a suspected credential or secret, ask the sender to remove it and export the bot again. Damaged, truncated, non-gzip or otherwise invalid files are refused before anything is created. Files made by a newer Orca version are refused with an update message rather than guessed at.
+
+## Cloud sharing is separate
+
+Existing Orca Cloud link sharing is unchanged: publishing, updating, stopping and receiving links work as before. An `.orca-bot` file is an additional local way to move a bot, not a cloud publication or a replacement for links.
+
+## Next steps
+
+- [Import a bot](/docs/bots/import): bring over a bot from another app.
+- [Security](/docs/bots/security): what a bot can reach and where its data stays.
+- [Bots quickstart](/docs/bots): create a bot and give it a first job.

@@ -215,6 +215,7 @@ export async function unpackFetchedSharedBot(
     return prepareRecipientContent(
       content,
       {
+        origin: 'link',
         shareId,
         packageId: version.packageId,
         versionId: version.versionId,

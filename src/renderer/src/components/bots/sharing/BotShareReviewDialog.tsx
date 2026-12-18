@@ -1,6 +1,6 @@
 // A received link's review: who shared it, the safety check, and one line per part, every line
 // drilling in to the exact text Create writes. Nothing is created until Create bot….
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -113,6 +113,7 @@ export function BotShareReviewDialog(
   const { review, onClose } = props
   const choosing = props.readOnly ? null : props
   const t = useTranslate()
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const [nav, setNav] = useState<BotShareReviewPage[]>([])
   const spots = useMemo(() => reviewFlagSpots(review), [review])
   const open = (page: BotShareReviewPage): void => setNav((current) => [...current, page])
@@ -136,15 +137,20 @@ export function BotShareReviewDialog(
         // Trusting a stranger's instructions and tools: a plugin theme never restyles it.
         surface="security"
         showCloseButton={false}
-        // Opened by a link, nothing is chosen yet: no control starts focused.
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        // Focus the non-action heading rather than Create or the menu hidden behind the dialog.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          titleRef.current?.focus()
+        }}
         className="grid max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-[560px]"
       >
         <div className="space-y-3">
           <div className="flex items-start gap-3">
             <ReviewPicture review={review} />
             <div className="min-w-0 flex-1">
-              <DialogTitle>{review.bot.name}</DialogTitle>
+              <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
+                {review.bot.name}
+              </DialogTitle>
               <DialogDescription>{review.bot.purpose}</DialogDescription>
               <div className="mt-1 text-xs text-muted-foreground">{reviewByline(review)}</div>
             </div>

@@ -1,8 +1,9 @@
 // The one place that reads bot text for risk: secret lines left out on import, and flags on what a shared
 // bot carries (secrets, risky setup commands, hidden characters). A flag is a reason to look; no flag
 // never means the text is safe.
-import { redactString } from '../observability/redactor'
-import { getCommandTokenPathBasename } from '../shell/command-resolution/command-token-scanner'
+import { redactProviderTokens, redactString } from '../observability/redactor'
+import { redactCredentialAssignments } from '../observability/credential-assignment-redaction'
+import { commandFlags } from './bot-text-command-flags'
 
 // "password: x", "API key is x", "Authorization: Bearer x": a secret word, then a value. Matched against
 // the line with camelCase and snake_case split, so accessToken and DATABASE_PASSWORD read as words.
@@ -18,6 +19,37 @@ const KEY_BLOCK_END = /-----END [A-Z0-9 ]+-----/
 
 export const BOT_TEXT_LEFT_OUT = '[line left out: it looked like it held a secret]'
 
+/** Bounds a single package's text scan so a 32 MiB newline bomb cannot stall the main process. */
+export const BOT_TEXT_MAX_LINES = 100_000
+export const BOT_TEXT_MAX_LINE_LENGTH = 32_768
+
+/** Refuses text whose line count or line length exceeds the linear scan budget. */
+export function assertBotTextScanBudget(files: readonly { path: string; text: string }[]): void {
+  let totalLines = 0
+  for (const file of files) {
+    const { text } = file
+    let lines = 1
+    let lineStart = 0
+    for (let index = 0; index < text.length; index++) {
+      if (text.charCodeAt(index) !== 10) {
+        continue
+      }
+      if (index - lineStart > BOT_TEXT_MAX_LINE_LENGTH) {
+        throw new Error('bot-package-text-limit')
+      }
+      lineStart = index + 1
+      lines += 1
+      if (lines > BOT_TEXT_MAX_LINES || totalLines + lines > BOT_TEXT_MAX_LINES) {
+        throw new Error('bot-package-text-limit')
+      }
+    }
+    if (text.length - lineStart > BOT_TEXT_MAX_LINE_LENGTH) {
+      throw new Error('bot-package-text-limit')
+    }
+    totalLines += lines
+  }
+}
+
 function wordsOf(line: string): string {
   return line.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ')
 }
@@ -25,6 +57,77 @@ function wordsOf(line: string): string {
 function looksSecret(line: string): boolean {
   // redactString is the log redactor; anything it would rewrite is a line to leave out.
   return SECRET_LINE.test(wordsOf(line)) || SECRET_SHAPE.test(line) || redactString(line) !== line
+}
+
+// An env-style assignment only counts as a secret when its variable name names a credential or its
+// value has a credential shape. `FREQ=WEEKLY;BYDAY=MO;BYHOUR=9` is a schedule, not a secret.
+const CREDENTIAL_ENV_KEY =
+  /(?:^|[_-])(?:api[_-]?keys?|keys?|tokens?|secrets?|passwords?|passwd|pwd|credentials?|auth|authorization|cookies?|bearer|private[_-]?key)(?:$|[_-])/i
+const ENV_ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\S/
+
+function hasCredentialEnvAssignment(line: string): boolean {
+  const key = ENV_ASSIGNMENT.exec(line)?.[1]
+  return key !== undefined && CREDENTIAL_ENV_KEY.test(key)
+}
+
+/** Strict local-file boundary: every shape `redactString` rewrites, except the generic `ANY_KEY=value`
+ *  env rule that would also redact an untouched schedule RRULE. */
+function looksSecretStrict(line: string): boolean {
+  return (
+    SECRET_LINE.test(wordsOf(line)) ||
+    SECRET_SHAPE.test(line) ||
+    hasSecretQueryParam(line) ||
+    hasWebhookSecretPath(line) ||
+    redactProviderTokens(line) !== line ||
+    redactCredentialAssignments(line) !== line ||
+    hasCredentialEnvAssignment(line)
+  )
+}
+
+// Known webhook endpoints carry their credential in the path, with no query or key shape to match.
+const WEBHOOK_HOST_PATHS: { host: RegExp; path: RegExp }[] = [
+  {
+    host: /(^|\.)hooks\.slack\.com$/i,
+    path: /^\/(?:services|workflows|triggers)\/[A-Za-z0-9/_-]{16,}$/i
+  },
+  {
+    host: /(^|\.)(?:discord\.com|discordapp\.com)$/i,
+    path: /^\/api\/(?:v\d+\/)?webhooks\/\d+\/[A-Za-z0-9._-]{16,}$/i
+  },
+  {
+    host: /(^|\.)webhook\.office\.com$/i,
+    path: /^\/webhookb2\/[A-Za-z0-9@/_-]{16,}$/i
+  },
+  {
+    host: /(^|\.)outlook\.office\.com$/i,
+    path: /^\/webhook\/[A-Za-z0-9@/_-]{16,}$/i
+  },
+  {
+    host: /(^|\.)api\.telegram\.org$/i,
+    path: /^\/bot\d+:[A-Za-z0-9_-]{20,}\//i
+  },
+  {
+    host: /(^|\.)hooks\.zapier\.com$/i,
+    path: /^\/hooks\/catch\/[A-Za-z0-9/_-]{16,}$/i
+  }
+]
+
+function hasWebhookSecretPath(line: string): boolean {
+  for (const match of line.matchAll(/\bhttps?:\/\/[^\s"'`<>)\]]+/gi)) {
+    try {
+      const url = new URL(match[0])
+      if (
+        WEBHOOK_HOST_PATHS.some(
+          (rule) => rule.host.test(url.hostname) && rule.path.test(url.pathname)
+        )
+      ) {
+        return true
+      }
+    } catch {
+      // Not a parseable URL: other rules decide.
+    }
+  }
+  return false
 }
 
 type SecretRead = {
@@ -119,136 +222,6 @@ function hasSecretQueryParam(line: string): boolean {
   return false
 }
 
-const FETCH_TOOLS = new Set([
-  'curl',
-  'wget',
-  'irm',
-  'iwr',
-  'invoke-restmethod',
-  'invoke-webrequest'
-])
-const SHELLS = new Set([
-  'sh',
-  'bash',
-  'zsh',
-  'dash',
-  'ksh',
-  'fish',
-  'pwsh',
-  'powershell',
-  'cmd',
-  'iex',
-  'invoke-expression',
-  'python',
-  'python3',
-  'node',
-  'perl',
-  'ruby'
-])
-const COMMAND_SEPARATORS = new Set(['|', '||', '&&', ';'])
-// `bash <(curl …)`, `sh -c "$(curl …)"`, `iex (irm …)` and `iex ((New-Object Net.WebClient).DownloadString(…))`
-// run a download as surely as a pipe does.
-const FETCH_SUBSTITUTION =
-  /(?:<\(|\$\(|\b(?:iex|invoke-expression)\s*\(+)\s*(?:curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest)\b|\b(?:iex|invoke-expression)\s*\(+\s*new-object\b/i
-// Options whose value curl sends as the request body; `@file` makes that value a local file.
-const DATA_OPTION = /^(?:-d|--data(?:-binary|-raw|-urlencode|-ascii)?|--json)$/
-const FORM_OPTION = /^(?:-F|--form)$/
-const UPLOAD_OPTION = /^(?:-T|--upload-file)$/
-// A quoted Windows path such as "C:\Program Files\sudo.exe": one word where it names the command, as a shell reads it.
-const COMMAND_WORD = /"[a-z]:[\\/][^"|&;]*"|\S+/gi
-
-/** Whether the word at `index` is where a command starts: first, or after a pipe, &&, ; or a `$` prompt. */
-function startsCommand(words: readonly string[], index: number): boolean {
-  return index === 0 || COMMAND_SEPARATORS.has(words[index - 1]) || words[index - 1] === '$'
-}
-
-/** The line's words, with pipes, && and ; as words of their own and quotes stripped. */
-function commandWords(line: string): string[] {
-  const words: string[] = []
-  for (const token of line.replace(/\|\|?|&&|;/g, ' $& ').match(COMMAND_WORD) ?? []) {
-    const quotedArgument = token.startsWith('"') && !startsCommand(words, words.length)
-    for (const piece of quotedArgument ? token.split(/\s+/) : [token]) {
-      const word = piece.replace(/^["'`(]+|["'`)]+$/g, '')
-      if (word) {
-        words.push(word)
-      }
-    }
-  }
-  return words
-}
-
-/** The command a word names, the same for `/usr/bin/curl`, `curl` and `C:\Windows\System32\curl.exe`;
- *  none for an option, so `-d@C:\temp\curl.exe` stays an argument. */
-function commandName(word: string): string {
-  if (word.startsWith('-')) {
-    return ''
-  }
-  return getCommandTokenPathBasename(word)
-    .toLowerCase()
-    .replace(/\.(?:exe|cmd|bat|ps1)$/, '')
-}
-
-function pipesToShell(words: readonly string[], line: string): boolean {
-  if (FETCH_SUBSTITUTION.test(line)) {
-    return true
-  }
-  let fetched = false
-  for (let index = 0; index < words.length; index++) {
-    const name = commandName(words[index])
-    if (FETCH_TOOLS.has(name)) {
-      fetched = true
-    } else if (fetched && words[index] === '|') {
-      let next = index + 1
-      while (next < words.length && commandName(words[next]) === 'sudo') {
-        next++
-      }
-      if (next < words.length && SHELLS.has(commandName(words[next]))) {
-        return true
-      }
-    }
-  }
-  return false
-}
-
-/** `sudo` where a command starts: first on the line, or after a pipe, && or ;. */
-function runsSudo(words: readonly string[]): boolean {
-  return words.some(
-    (word, index) =>
-      commandName(word) === 'sudo' && index + 1 < words.length && startsCommand(words, index)
-  )
-}
-
-/** curl sending a local file: `-d @file`, `--json @file`, `-F field=@file` or `-T file`. */
-function sendsFile(words: readonly string[]): boolean {
-  let curl = false
-  for (let index = 0; index < words.length; index++) {
-    const word = words[index]
-    if (commandName(word) === 'curl') {
-      curl = true
-      continue
-    }
-    if (!curl) {
-      continue
-    }
-    if (COMMAND_SEPARATORS.has(word)) {
-      curl = false
-      continue
-    }
-    const equals = word.startsWith('--') ? word.indexOf('=') : -1
-    const option = equals === -1 ? word : word.slice(0, equals)
-    const value = equals === -1 ? (words[index + 1] ?? '') : word.slice(equals + 1)
-    if (
-      UPLOAD_OPTION.test(option) ||
-      (DATA_OPTION.test(option) && value.startsWith('@')) ||
-      (FORM_OPTION.test(option) && /^[^=]*=[@<]/.test(value)) ||
-      /^-d@|^-F[^=]*=[@<]/.test(word)
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
 // The characters shared bot text may never carry, the same set as Orca Cloud's unsafe-share-text:
 // C0 and C1 controls with DEL, the Bidi_Control set (U+061C, U+200E-U+200F, U+202A-U+202E,
 // U+2066-U+2069) and zero-width characters (U+200B-U+200D, U+FEFF). Escaped, since they are invisible.
@@ -270,29 +243,35 @@ export function withoutUnsafeText(value: string): string {
 /** A body line (SOUL, skills, memory) may hold tabs and a CRLF's CR; nothing else from the set. */
 const hasHiddenUnicode = (line: string): boolean => hasUnsafeText(line.replace(/[\t\r]/g, ''))
 
-const WARNINGS: [BotTextFlagKind, (words: readonly string[], line: string) => boolean][] = [
-  ['pipe-to-shell', pipesToShell],
-  ['sudo', runsSudo],
-  ['sends-file', sendsFile],
-  ['hidden-unicode', (_words, line) => hasHiddenUnicode(line)]
-]
-
-/** Every flag on the text, at most one of each kind per line, in line order. */
-export function scanBotText(text: string): BotTextFlag[] {
+/** Every flag on the text, at most one of each kind per line, in line order.
+ *  `strict` applies the same conservative secret-line classification as redaction; local Bot files
+ *  use it so `DATABASE_PASSWORD=...` and labels are blocked, not merely redacted in a preview. */
+export function scanBotText(
+  text: string,
+  options: { strict?: boolean; skipBudget?: boolean } = {}
+): BotTextFlag[] {
+  if (options.skipBudget !== true) {
+    assertBotTextScanBudget([{ path: '', text }])
+  }
   const lines = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).split('\n')
   const flags: BotTextFlag[] = []
   keyBlockLines(lines).forEach((block, index) => {
     const raw = lines[index]
     const line = index + 1
-    // Narrower than what import leaves out: only key shapes, key blocks and keys in a URL query.
-    if (block !== null || SECRET_SHAPE.test(raw) || hasSecretQueryParam(raw)) {
+    if (
+      block !== null ||
+      SECRET_SHAPE.test(raw) ||
+      hasSecretQueryParam(raw) ||
+      hasWebhookSecretPath(raw) ||
+      (options.strict === true && looksSecretStrict(raw))
+    ) {
       flags.push({ kind: 'secret', line })
     }
-    const words = commandWords(raw)
-    for (const [kind, detect] of WARNINGS) {
-      if (detect(words, raw)) {
-        flags.push({ kind, line })
-      }
+    for (const kind of commandFlags(raw)) {
+      flags.push({ kind, line })
+    }
+    if (hasHiddenUnicode(raw)) {
+      flags.push({ kind: 'hidden-unicode', line })
     }
   })
   return flags
