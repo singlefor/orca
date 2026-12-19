@@ -2,6 +2,8 @@
   <a href="https://orca.dev"><img src="resources/build/icon.png" alt="Orca" width="64" valign="middle" /></a> Orca
 </h1>
 
+> **Personal-use fork:** This repository is a personal-use variant of Orca, not an official Orca product. Its authoritative upstream is [stablyai/orca](https://github.com/stablyai/orca). See the [fork note](docs/SINGLEFOR.md) for how it tracks upstream, support boundaries, and current status. Badges, downloads, and social links in the upstream feature content below refer to upstream, not this fork.
+
 <p align="center">
   <a href="https://github.com/stablyai/orca"><img src="https://img.shields.io/github/stars/stablyai/orca?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub stars" /></a>
   <a href="https://github.com/stablyai/orca/releases"><img src="docs/assets/readme-downloads.svg" alt="Total downloads across all releases" /></a>
