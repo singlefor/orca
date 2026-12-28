@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
+import { APP_DISPLAY_NAME } from '../../../shared/app-lifecycle/identity/app-display-name'
 
 const BASE_APP_NAME = 'Orca'
 const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
@@ -56,7 +57,8 @@ export function getDevInstanceIdentity(
 ): DevInstanceIdentity {
   if (!isDev) {
     return {
-      name: BASE_APP_NAME,
+      // Local fork label; appName stays Orca so userData and safeStorage stay compatible.
+      name: APP_DISPLAY_NAME,
       appName: BASE_APP_NAME,
       isDev: false,
       devLabel: null,

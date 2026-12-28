@@ -19,6 +19,7 @@ import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
+import { BotGroupRoomWorkersSection } from './BotGroupRoomWorkersSection'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotItemsFilterButton } from '../items/BotItemsFilter'
@@ -362,6 +363,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               ) : null
             }
           />
+          <BotGroupRoomWorkersSection group={group} />
           <fieldset disabled={offline} className="contents">
             {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
             {merged.ready && merged.failedRetry ? (

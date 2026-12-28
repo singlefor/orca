@@ -24,7 +24,11 @@ import { useAllBotOthersWorkPaneKeys, useBotsStatusWorkers } from '@/lib/bot-own
 import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getBotWorkerWorktrees } from '../../../../../../shared/bots/workspaces/bot-homes'
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  getFolderWorkspaceHostIdentity,
+  getFolderWorkspaceWorktreeHostId
+} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -174,6 +178,7 @@ type GroupEntry = Extract<Entry, { kind: 'group' }>
 
 type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
 const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
+const EMPTY_VISITS: Readonly<Record<string, number>> = {}
 const createRoomStatusesSelector = () =>
   createAgentStatusEpochSelector(
     (
@@ -231,6 +236,10 @@ export function useBotSidebarArrangement(
   const folderActivityStamps = useAppStoreKey('folderActivityStamps', (folderActivityStamps) =>
     readsActivity ? folderActivityStamps : NO_ACTIVITY_STAMPS
   )
+  // A user opening a home or worker is the newest "use" for Recent order even with no agent activity.
+  const lastVisitedAtByWorktreeId = useAppStoreKey('lastVisitedAtByWorktreeId', (visited) =>
+    readsActivity ? visited : EMPTY_VISITS
+  )
   // A group's row dot is its room members' turns, which its home's status doesn't hold. Compared
   // shallowly, so another agent's turn doesn't re-render the section.
   const groups = useMemo(
@@ -287,11 +296,18 @@ export function useBotSidebarArrangement(
             entry.home,
             getFolderWorkspaceHostIdentity(entry.home)
           ),
+          getWorktreeVisitTimestamp(lastVisitedAtByWorktreeId, {
+            id: folderWorkspaceKey(entry.home.id),
+            hostId: getFolderWorkspaceWorktreeHostId(entry.home)
+          }) ?? 0,
           entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
           ...workers.map((worker) =>
-            selectWorkspaceLastActivityAt(
-              selectActivityStampsFor(activityStamps, worker.id),
-              worker
+            Math.max(
+              selectWorkspaceLastActivityAt(
+                selectActivityStampsFor(activityStamps, worker.id),
+                worker
+              ),
+              getWorktreeVisitTimestamp(lastVisitedAtByWorktreeId, worker) ?? 0
             )
           )
         )

@@ -29433,6 +29433,7 @@
     }
   },
   "updates": {
+    "localForkNotificationOnly": "仅接收官方 Orca 版本通知；本地 fork 不下载、不安装官方包，也不会自动升级。请同步上游源码后本地重新构建。",
     "installOnQuit": {
       "title": "更新已准备就绪，可安装",
       "summary": "退出 Orca，安装完成后重新打开",
@@ -34036,10 +34037,11 @@
       "sortBy": "排序方式",
       "sortManual": "手动",
       "sortSmart": "智能体活动",
-      "sortRecent": "最近",
+      "sortRecent": "最近使用",
       "sortName": "名称",
       "sortManualDescription": "拖动 bots 进行排列。新 bots 会放在最上方",
       "sortSmartDescription": "需要你处理的 bots 优先，其次按最近活动排序",
+      "sortRecentDescription": "按最近使用排序，最新使用的在最上方",
       "manualSortSwitchDescription": "使用“手动”排序时，bot 会留在你拖放的位置。",
       "hidePaused": "隐藏已暂停的 bots",
       "hideSleepingBotsAria": "隐藏没有运行中任务、没有待你处理事项、也没有未读内容的 bots",

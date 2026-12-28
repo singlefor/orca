@@ -12,6 +12,7 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { shouldShowWorktreeHistoryControls } from './titlebar-worktree-history-controls'
+import { APP_DISPLAY_NAME } from '../../../../shared/app-lifecycle/identity/app-display-name'
 import {
   canGoBackWorktreeHistory,
   canGoForwardWorktreeHistory
@@ -239,8 +240,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         {showSidebar && !hasCustomTitleBar && showAppName && !isSecondaryWindow && (
           <ContextMenu onOpenChange={setAppNameMenuOpen}>
             <ContextMenuTrigger asChild>
-              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
-                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
+              <div className="titlebar-app-name" aria-label={APP_DISPLAY_NAME}>
+                <span className="titlebar-app-name-main">{APP_DISPLAY_NAME}</span>
               </div>
             </ContextMenuTrigger>
             {hasOpenedAppNameMenu ? (

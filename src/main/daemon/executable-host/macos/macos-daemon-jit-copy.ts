@@ -8,6 +8,9 @@ import { normalizeTagToVersion } from '../../../../shared/updater/release-channe
 import {
   claimReadyMacDaemonCopy,
   describeMacDaemonCopy,
+  macDaemonCopyBundlePath,
+  resolveRunningMacAppBundle,
+  verifyMacDaemonCopy,
   type MacDaemonBundle
 } from './macos-daemon-bundle'
 
@@ -66,7 +69,20 @@ export async function claimReadyMacDaemonJitCopy(
   version: string
 ): Promise<MacDaemonBundle | null> {
   const directory = await findReadyMacDaemonJitCopy(root, version)
-  return directory ? claimReadyMacDaemonCopy(directory, 'bun-jit') : null
+  if (!directory) {
+    return null
+  }
+  try {
+    await verifyMacDaemonCopy(
+      macDaemonCopyBundlePath(directory),
+      await resolveRunningMacAppBundle(),
+      AbortSignal.timeout(15_000)
+    )
+  } catch {
+    // 旧签名副本或 ad-hoc app 不应启动 launchd helper，交给后续 fork 回退。
+    return null
+  }
+  return claimReadyMacDaemonCopy(directory, 'bun-jit')
 }
 
 /** This version's helper, and the newest one fetched ahead of an update. */

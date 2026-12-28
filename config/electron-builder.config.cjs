@@ -361,7 +361,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'Orca',
+  productName: 'rust-orca',
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
@@ -1032,7 +1032,7 @@ module.exports = {
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
     ...(isMacRelease
       ? { sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs') }
-      : {}),
+      : { identity: '-' }),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,

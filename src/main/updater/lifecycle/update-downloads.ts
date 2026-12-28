@@ -22,6 +22,7 @@ import type { TeamUpdateRules } from './team-update-rules'
 import type { UpdateStatusPublisher } from './update-status-publisher'
 import type { UpdaterSettings } from './updater-settings'
 import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
+import { LOCAL_FORK_UPDATE_NOTIFY_ONLY } from '../../../shared/app-lifecycle/identity/app-display-name'
 
 /** Offers a found update, downloads it, and passes a finished download on to be installed. */
 export class UpdateDownloads {
@@ -51,7 +52,10 @@ export class UpdateDownloads {
     if (offer.state === 'available' && teamRules.hold(offer.version)) {
       return
     }
-    const required = offer.state === 'available' && teamRules.requires(offer.version)
+    const required =
+      !LOCAL_FORK_UPDATE_NOTIFY_ONLY &&
+      offer.state === 'available' &&
+      teamRules.requires(offer.version)
     if (offer.state === 'available') {
       quitTimeInstall.applyToOffer(required)
     }
@@ -59,6 +63,7 @@ export class UpdateDownloads {
       eligible && backgroundCheck && offer.state === 'available' ? offer.version : null
     )
     const autoDownload =
+      !LOCAL_FORK_UPDATE_NOTIFY_ONLY &&
       backgroundCheck &&
       check.queuedUserCheck === null &&
       offer.state === 'available' &&
@@ -130,6 +135,7 @@ export class UpdateDownloads {
   private canDownloadAutomatically(version: string): boolean {
     const { settings, feed, available, quitTimeInstall } = this.updater
     return (
+      !LOCAL_FORK_UPDATE_NOTIFY_ONLY &&
       app.isPackaged &&
       settings.isAutomaticDownloadAndInstallEnabled() &&
       quitTimeInstall.isSupported &&
@@ -168,6 +174,10 @@ export class UpdateDownloads {
     const version =
       status.current.state === 'available' ? status.current.version : available.version
     if (!version || teamRules.hold(version)) {
+      return
+    }
+    if (LOCAL_FORK_UPDATE_NOTIFY_ONLY) {
+      recordUpdaterLifecycle('local_fork_update_download_blocked', { version })
       return
     }
     // Enforce host installability in main for older renderers and direct IPC callers.

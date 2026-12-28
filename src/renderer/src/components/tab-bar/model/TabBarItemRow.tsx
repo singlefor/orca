@@ -36,12 +36,10 @@ import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { BotAvatar } from '../../bots/avatars/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/groups/BotGroupTabIcon'
+import { useBotGroupTabInfo } from '../../bots/groups/BotGroupTabIcon'
+import { BotGroupRoomTabIcon } from '../../bots/groups/BotGroupRoomTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
-import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
-import { botGroupRenameErrorMessage } from '../../bots/core/bot-presentation'
-import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -327,15 +325,13 @@ function TabBarItemRow({
         onActivate={actions.activateAgentSession}
         onToggleExpand={() => {}}
         canSplitTerminal={false}
-        // A room's name is its group's or its thread's, kept on the group's host, not on this tab.
-        onSetCustomTitle={(_tabId, name) => {
-          renameBotGroupRoom(
-            effectiveItem.data.entityId,
-            name,
-            effectiveItem.data.customLabel ?? effectiveItem.data.label
-          ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
-        }}
-        identityIcon={<BotGroupTabIcon members={room.members} />}
+        onSetCustomTitle={(tabId, name) => actions.setCustomTitle(tabId, name)}
+        identityIcon={
+          <BotGroupRoomTabIcon
+            roomId={item.type === 'room' ? item.data.entityId : null}
+            members={room.members}
+          />
+        }
         identityDetail={
           room.members.length > 0 ? room.members.map((member) => member.name).join(', ') : undefined
         }

@@ -12,7 +12,7 @@ const BOT_MANUAL_SORT_SWITCH_TOAST_ID = 'bots-manual-sort-switch'
 export const BOT_SORT_LABELS: Record<BotSidebarSortBy, (t: Translate) => string> = {
   manual: (t) => t('bots.options.sortManual', 'Manual'),
   smart: (t) => t('bots.options.sortSmart', 'Agent Activity'),
-  recent: (t) => t('bots.options.sortRecent', 'Recent'),
+  recent: (t) => t('bots.options.sortRecent', 'Recently used'),
   name: (t) => t('bots.options.sortName', 'Name')
 }
 

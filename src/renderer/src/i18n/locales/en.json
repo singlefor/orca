@@ -29362,6 +29362,7 @@
     }
   },
   "updates": {
+    "localForkNotificationOnly": "Official Orca releases are shown for notification only. This local fork never downloads or installs official packages and does not auto-upgrade; sync upstream source and rebuild locally.",
     "releaseNotReady": {
       "title": "No update yet"
     },
@@ -33809,10 +33810,11 @@
       "sortBy": "Sort by",
       "sortManual": "Manual",
       "sortSmart": "Agent Activity",
-      "sortRecent": "Recent",
+      "sortRecent": "Recently used",
       "sortName": "Name",
       "sortManualDescription": "Drag bots to arrange them. New bots go on top.",
       "sortSmartDescription": "Bots that need you, then most recent activity.",
+      "sortRecentDescription": "Most recently used on top.",
       "manualSortSwitchDescription": "Manual keeps bots where you drop them.",
       "hidePaused": "Hide paused bots",
       "hidePoppedOut": "Hide popped-out bots",

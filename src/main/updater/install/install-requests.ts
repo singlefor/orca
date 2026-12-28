@@ -24,6 +24,7 @@ import type { InstallPreparation } from './install-preparation'
 import type { QuitTimeInstall } from './quit-time-install'
 import type { RequiredTeamRestart } from './required-team-restart'
 import type { UpdateInstaller } from './update-installer'
+import { LOCAL_FORK_UPDATE_NOTIFY_ONLY } from '../../../shared/app-lifecycle/identity/app-display-name'
 
 /** Answers every request to restart into an update, and starts the ones it admits. */
 export class InstallRequests {
@@ -49,6 +50,9 @@ export class InstallRequests {
   ): QuitAndInstallAdmission {
     const { feed, available, check, status, teamRules, handoff, preparation, quitTimeInstall } =
       this.updater
+    if (LOCAL_FORK_UPDATE_NOTIFY_ONLY) {
+      return { accepted: false, reason: 'unsupported-install' }
+    }
     if (feed.isSelectingBuild) {
       return { accepted: false, reason: 'busy' }
     }
@@ -113,6 +117,9 @@ export class InstallRequests {
   /** Previews a manual restart without holding, aborting, or publishing status. */
   getInstallReadiness(expectedVersion?: string): InstallReadiness {
     const { feed, status, teamRules, handoff } = this.updater
+    if (LOCAL_FORK_UPDATE_NOTIFY_ONLY) {
+      return { ok: false, reason: 'unsupported-install' }
+    }
     if (feed.isSelectingBuild || handoff.isAdmitted) {
       return { ok: false, reason: 'busy' }
     }

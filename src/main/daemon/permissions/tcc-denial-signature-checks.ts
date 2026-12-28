@@ -67,8 +67,16 @@ async function codesign(args: string[], run: typeof runProcess): Promise<Codesig
 
 let appRequirement: Promise<string | null> | null = null
 
-/** The running app's designated requirement; read once per app process. */
-function appDesignatedRequirement(run: typeof runProcess): Promise<string | null> {
+/** The running app's designated requirement; read once per app process unless overridden. */
+function appDesignatedRequirement(
+  run: typeof runProcess,
+  appBundleOverride?: string | null
+): Promise<string | null> {
+  if (appBundleOverride) {
+    return codesign(['--display', '-r-', appBundleOverride], run).then((result) =>
+      designatedRequirementOf(result)
+    )
+  }
   const appBundle = bundlePathOf(process.execPath)
   if (!appBundle) {
     return Promise.resolve(null)
@@ -86,11 +94,15 @@ function appDesignatedRequirement(run: typeof runProcess): Promise<string | null
 
 // `codesign --verify -R … +pid` fails with EINVAL whenever the requirement matches (macOS 27), so
 // verify the live code dynamically and compare its designated requirement with the app's instead.
-async function checkLiveHelper(helperPid: number, run: typeof runProcess): Promise<SignatureCheck> {
+async function checkLiveHelper(
+  helperPid: number,
+  run: typeof runProcess,
+  appBundleOverride?: string | null
+): Promise<SignatureCheck> {
   const [verify, liveDisplay, expected] = await Promise.all([
     codesign(['--verify', '--strict', `+${helperPid}`], run),
     codesign(['--display', '-r-', `+${helperPid}`], run),
-    appDesignatedRequirement(run)
+    appDesignatedRequirement(run, appBundleOverride)
   ])
   const verdict = classifyCodesignVerify(verify)
   if (verdict !== 'pass') {
@@ -106,11 +118,12 @@ async function checkLiveHelper(helperPid: number, run: typeof runProcess): Promi
 export async function checkHelperSignatures(
   helperPid: number,
   helperExecutablePath: string | null,
-  run: typeof runProcess
+  run: typeof runProcess,
+  appBundleOverride?: string | null
 ): Promise<HelperSignatureChecks> {
   const helperBundle = bundlePathOf(helperExecutablePath)
   const [live, diskCopy] = await Promise.all([
-    checkLiveHelper(helperPid, run),
+    checkLiveHelper(helperPid, run, appBundleOverride),
     helperBundle
       ? codesign(['--verify', '--strict', helperBundle], run).then(classifyCodesignVerify)
       : Promise.resolve<SignatureCheck>('error')

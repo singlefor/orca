@@ -22,6 +22,18 @@ function ExternallyManagedNote(): React.JSX.Element {
   )
 }
 
+function LocalForkUpdateNote(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p className="text-xs leading-relaxed text-muted-foreground">
+      {t(
+        'updates.localForkNotificationOnly',
+        'Official Orca releases are shown for notification only. This local fork never downloads or installs official packages and does not auto-upgrade; sync upstream source and rebuild locally.'
+      )}
+    </p>
+  )
+}
+
 export function UpdateAvailableRichContent({
   release,
   releasesBehind,
@@ -32,7 +44,8 @@ export function UpdateAvailableRichContent({
   onMediaLoad,
   onUpdate,
   onClose,
-  externallyManaged = false
+  externallyManaged = false,
+  notificationOnly = false
 }: {
   release: NonNullable<ChangelogData['release']>
   releasesBehind: number | null
@@ -44,6 +57,7 @@ export function UpdateAvailableRichContent({
   onUpdate: () => void
   onClose: () => void
   externallyManaged?: boolean
+  notificationOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const showMedia =
@@ -101,7 +115,9 @@ export function UpdateAvailableRichContent({
       >
         {t('auto.components.UpdateCard.aad383aecc', 'Release notes')}
       </button>
-      {externallyManaged ? (
+      {notificationOnly ? (
+        <LocalForkUpdateNote />
+      ) : externallyManaged ? (
         <ExternallyManagedNote />
       ) : (
         <Button variant="default" size="sm" onClick={onUpdate} className="w-full cursor-pointer">
@@ -117,13 +133,15 @@ export function UpdateAvailableSimpleContent({
   releaseUrl,
   onUpdate,
   onClose,
-  externallyManaged = false
+  externallyManaged = false,
+  notificationOnly = false
 }: {
   version: string
   releaseUrl?: string
   onUpdate: () => void
   onClose: () => void
   externallyManaged?: boolean
+  notificationOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // The one-time tip carries the continuity note until seen; don't repeat it here.
@@ -142,7 +160,9 @@ export function UpdateAvailableSimpleContent({
           value0: version
         })}
       </p>
-      {externallyManaged ? (
+      {notificationOnly ? (
+        <LocalForkUpdateNote />
+      ) : externallyManaged ? (
         <ExternallyManagedNote />
       ) : (
         reassuranceSeen && (
@@ -163,7 +183,7 @@ export function UpdateAvailableSimpleContent({
           {t('auto.components.UpdateCard.44324ef542', 'Release notes')}
         </button>
       )}
-      {!externallyManaged && (
+      {!externallyManaged && !notificationOnly && (
         <Button
           variant="default"
           size="sm"

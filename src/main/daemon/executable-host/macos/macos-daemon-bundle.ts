@@ -240,6 +240,8 @@ export async function materializeMacDaemonBundle(
 ): Promise<MacDaemonBundle> {
   const appBundle = await resolveRunningMacAppBundle()
   const source = join(appBundle, 'Contents', 'Helpers', MAC_TERMINAL_HOST_BUNDLE)
+  // ad-hoc app 的 requirement 是自身 cdhash，独立 helper 永远无法满足，应直接回退 fork。
+  await verifyMacDaemonCopy(source, appBundle, signal)
   const name = `${MAC_DAEMON_COPY_PREFIX}${await readMacBundleCdHash(source, signal)}`
   const resolvedEntry =
     entryFileName !== 'daemon-entry.js'
@@ -251,7 +253,13 @@ export async function materializeMacDaemonBundle(
   claimedCopies.add(copy.directory)
   // Only reuse a published copy when its executable and what it needs beside it are actually present.
   if (await isCopyComplete(copy)) {
-    return copy
+    try {
+      await verifyMacDaemonCopy(macDaemonCopyBundlePath(copy.directory), appBundle, signal)
+      return copy
+    } catch (error) {
+      claimedCopies.delete(copy.directory)
+      throw error
+    }
   }
   await ensurePrivateDirAsync(root)
   // The PID keeps our collector from deleting an in-progress staging copy.

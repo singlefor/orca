@@ -19,6 +19,7 @@ import { isExternallyManagedLinuxInstall } from './linux-package/linux-update-pa
 import * as linuxPackageRecovery from './linux-package/linux-package-update-recovery'
 import { preExtractDownloadedAppImageUpdate } from '../cli/appimage/appimage-copy-pre-extraction'
 import { prestageBunAotRuntimeForUpdate } from '../runtime/bun-aot-runtime-lifecycle'
+import { LOCAL_FORK_UPDATE_NOTIFY_ONLY } from '../../shared/app-lifecycle/identity/app-display-name'
 
 const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
@@ -178,7 +179,8 @@ export function registerAutoUpdaterHandlers({
             version: info.version,
             changelog,
             // Tell clients this host cannot self-update before offering a download.
-            ...(isExternallyManagedLinuxInstall() ? { externallyManaged: true } : {})
+            ...(isExternallyManagedLinuxInstall() ? { externallyManaged: true } : {}),
+            ...(LOCAL_FORK_UPDATE_NOTIFY_ONLY ? { notificationOnly: true } : {})
           },
           {
             eligible:

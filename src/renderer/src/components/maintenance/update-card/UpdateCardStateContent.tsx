@@ -200,6 +200,7 @@ export function UpdateCardStateContent({
       onUpdate={onUpdate}
       onClose={onDismiss}
       externallyManaged={status.externallyManaged}
+      notificationOnly={status.notificationOnly}
     />
   ) : (
     <UpdateAvailableSimpleContent
@@ -208,6 +209,7 @@ export function UpdateCardStateContent({
       onUpdate={onUpdate}
       onClose={onDismiss}
       externallyManaged={status.externallyManaged}
+      notificationOnly={status.notificationOnly}
     />
   )
 }

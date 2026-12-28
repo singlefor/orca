@@ -37,7 +37,7 @@ export function classifyAppKind(
   if (s.state === 'available') {
     return s.automaticDownload || hide
       ? null
-      : s.externallyManaged
+      : s.externallyManaged || s.notificationOnly
         ? ('avail-man' as const)
         : ('avail' as const)
   }

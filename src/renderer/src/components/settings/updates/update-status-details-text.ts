@@ -64,5 +64,12 @@ export function detailsText(
             { version: status.version }
           )
         : null
+    case 'notification-only':
+      return status.state === 'available'
+        ? t(
+            'updates.localForkNotificationOnly',
+            'Official Orca releases are shown for notification only. This local fork never downloads or installs official packages and does not auto-upgrade; sync upstream source and rebuild locally.'
+          )
+        : null
   }
 }

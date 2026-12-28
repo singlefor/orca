@@ -7,6 +7,11 @@ export type KeychainReachability =
   | { kind: 'unknown' }
 
 const PROBE_TIMEOUT_MS = 5_000
+const ERR_SEC_NO_DEFAULT_KEYCHAIN = -25307
+const ERR_SEC_INTERACTION_NOT_ALLOWED = -25308
+
+// Read SecKeychainGetStatus without asking securityd to unlock; `security show-keychain-info` can launch SecurityAgent.
+const KEYCHAIN_STATUS_JXA = `ObjC.import("Security");function run(){var s=Ref();var e=$.SecKeychainGetStatus(null,s);if(e===${ERR_SEC_NO_DEFAULT_KEYCHAIN})return "no_default_keychain";if(e===${ERR_SEC_INTERACTION_NOT_ALLOWED})return "interaction_not_allowed";if(e!==0)return "unknown";return (s[0]&1)?"reachable":"locked"}`
 
 /** Probe settings out of process so a blocked keychain can time out without accessing secrets or freezing safeStorage (#25453). */
 export async function probeMacosKeychainReachability(
@@ -15,8 +20,8 @@ export async function probeMacosKeychainReachability(
   let result: Awaited<ReturnType<typeof runProcess>>
   try {
     result = await run({
-      program: '/usr/bin/security',
-      args: ['show-keychain-info'],
+      program: '/usr/bin/osascript',
+      args: ['-l', 'JavaScript', '-e', KEYCHAIN_STATUS_JXA],
       timeoutMs: PROBE_TIMEOUT_MS,
       maxOutputBytes: 16 * 1024,
       killOnOutputLimit: true
@@ -27,18 +32,20 @@ export async function probeMacosKeychainReachability(
   if (result.timedOut) {
     return { kind: 'unavailable', reason: 'timeout' }
   }
-  if (result.code === 0) {
-    return { kind: 'reachable' }
+  if (result.code !== 0) {
+    return { kind: 'unknown' }
   }
-  // security(1) returns OSStatus low bytes even when its message is localized.
-  const output = `${result.stderr}\n${result.stdout}`
-  if (result.code === 37 || /default keychain could not be found/i.test(output)) {
-    return { kind: 'unavailable', reason: 'no_default_keychain' }
+  switch (result.stdout.trim()) {
+    case 'reachable':
+      return { kind: 'reachable' }
+    case 'no_default_keychain':
+      return { kind: 'unavailable', reason: 'no_default_keychain' }
+    case 'interaction_not_allowed':
+    case 'locked':
+      return { kind: 'unavailable', reason: 'interaction_not_allowed' }
+    default:
+      return { kind: 'unknown' }
   }
-  if (result.code === 36 || /interaction is not allowed/i.test(output)) {
-    return { kind: 'unavailable', reason: 'interaction_not_allowed' }
-  }
-  return { kind: 'unknown' }
 }
 
 export function describeKeychainUnavailable(

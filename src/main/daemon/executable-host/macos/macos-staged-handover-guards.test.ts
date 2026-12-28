@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { isMacLaunchdIncumbentIdentity } from './macos-daemon-fork-reason'
 import { classifyHandoverFailureDetail } from '../../launch/daemon-live-handover-gate'
 import { stagingEndpointsFor } from '../../launch/daemon-live-handover-rebind'
+import { classifyMacDaemonTccSignatureChecks } from '../../permissions/daemon-tcc-attribution'
 import { SHORT_DAEMON_SOCKET_DIR_PREFIX } from '../../endpoint/publication/daemon-socket-endpoint-path'
 
 describe('macOS staged handover guards', () => {
@@ -61,6 +62,14 @@ describe('macOS staged handover guards', () => {
         userDataPath
       )
     ).toBe(false)
+  })
+
+  it('treats a mismatched helper signature as severed instead of intact', () => {
+    expect(classifyMacDaemonTccSignatureChecks(null)).toBe('unknown')
+    expect(classifyMacDaemonTccSignatureChecks({ live: 'pass', diskCopy: 'pass' })).toBe('intact')
+    expect(classifyMacDaemonTccSignatureChecks({ live: 'fail', diskCopy: 'pass' })).toBe('severed')
+    expect(classifyMacDaemonTccSignatureChecks({ live: 'pass', diskCopy: 'fail' })).toBe('severed')
+    expect(classifyMacDaemonTccSignatureChecks({ live: 'pass', diskCopy: 'error' })).toBe('unknown')
   })
 
   it.skipIf(process.platform === 'win32')(

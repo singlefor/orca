@@ -98,6 +98,8 @@ export type UpdateStatus = (
       /** Linux only: a package manager owns this install, so Orca cannot apply the update itself.
        *  Additive and optional — older clients simply keep offering their own download. */
       externallyManaged?: boolean
+      /** Local fork: notification only — never download or install the official package here. */
+      notificationOnly?: boolean
     }
   | {
       state: 'not-available'

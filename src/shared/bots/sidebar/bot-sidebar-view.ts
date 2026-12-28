@@ -10,7 +10,7 @@ export const BOT_SIDEBAR_SORT_CHOICES = [
     label: 'Agent Activity',
     description: 'Bots that need you, then most recent activity.'
   },
-  { id: 'recent', label: 'Recent' },
+  { id: 'recent', label: 'Recently used', description: 'Most recently used on top.' },
   { id: 'name', label: 'Name' }
 ] as const satisfies readonly WorkspaceViewChoice<string>[]
 
@@ -33,7 +33,7 @@ export type BotSidebarView = {
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
-  sortBy: 'manual',
+  sortBy: 'recent',
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,
@@ -108,8 +108,21 @@ export function withoutPoppedOutBots<E extends { kind: 'bot' | 'group' }>(
 }
 
 type ArrangedEntry =
-  | { kind: 'bot'; bot: { name: string; paused: boolean; createdAt?: unknown } }
-  | { kind: 'group'; group: { name: string; createdAt?: unknown } }
+  | {
+      kind: 'bot'
+      bot: { id?: string; hostId?: string; name: string; paused: boolean; createdAt?: unknown }
+    }
+  | {
+      kind: 'group'
+      group: {
+        id?: string
+        hostId?: string
+        name: string
+        createdAt?: unknown
+        members?: readonly { botId?: string }[]
+        replyMode?: { kind: string; botId?: string }
+      }
+    }
 
 export type BotSidebarEntryActivity = {
   /** What its row shows the owner, as the folded preview reads a bot: Needs you, unread or working. */
@@ -152,29 +165,72 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
     return shown
   }
   const name = (entry: E): string => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)
+  // Group chats stay at the top of every automatic order; manual order is the owner's own.
+  const kindRank = (entry: E): number => (entry.kind === 'group' ? 0 : 1)
   if (view.sortBy === 'name') {
     const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
     return shown
       .map((entry, index) => ({ entry, index }))
       .sort(
         (left, right) =>
-          collator.compare(name(left.entry), name(right.entry)) || left.index - right.index
+          kindRank(left.entry) - kindRank(right.entry) ||
+          collator.compare(name(left.entry), name(right.entry)) ||
+          left.index - right.index
       )
       .map(({ entry }) => entry)
   }
+  // A group's designated reply bot is its owner: using either one counts as using both.
+  const recency = new Map<E, number>()
+  const recencyOf = (entry: E): number => {
+    let value = recency.get(entry)
+    if (value === undefined) {
+      value = botSidebarEntryRecency(entry, activity(entry).activityAt)
+      recency.set(entry, value)
+    }
+    return value
+  }
+  const botByOwnerKey = new Map<string, E>()
+  const ownerKey = (hostId: string | undefined, id: string): string => `${hostId ?? ''}|${id}`
+  for (const entry of shown) {
+    if (entry.kind === 'bot' && entry.bot.id) {
+      botByOwnerKey.set(ownerKey(entry.bot.hostId, entry.bot.id), entry)
+    }
+  }
+  for (const entry of shown) {
+    if (entry.kind !== 'group') {
+      continue
+    }
+    const replyMode = entry.group.replyMode
+    if (replyMode?.kind !== 'bot' || !replyMode.botId) {
+      continue
+    }
+    const members = entry.group.members
+    if (members && !members.some((member) => member.botId === replyMode.botId)) {
+      continue
+    }
+    const owner = botByOwnerKey.get(ownerKey(entry.group.hostId, replyMode.botId))
+    if (!owner) {
+      continue
+    }
+    const latest = Math.max(recencyOf(entry), recencyOf(owner))
+    recency.set(entry, latest)
+    recency.set(owner, latest)
+  }
   // Agent Activity ranks as the folded preview and the projects' order do: Needs you, unread, working, idle.
   const ranked = shown.map((entry, index) => {
-    const { signal, activityAt } = activity(entry)
+    const { signal } = activity(entry)
     return {
       entry,
       index,
+      kindRank: kindRank(entry),
       priority: view.sortBy === 'smart' ? botPreviewSignalPriority(signal) : 0,
-      activityAt: botSidebarEntryRecency(entry, activityAt)
+      activityAt: recencyOf(entry)
     }
   })
   return ranked
     .sort(
       (left, right) =>
+        left.kindRank - right.kindRank ||
         left.priority - right.priority ||
         right.activityAt - left.activityAt ||
         left.index - right.index

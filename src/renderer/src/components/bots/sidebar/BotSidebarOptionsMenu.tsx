@@ -44,7 +44,8 @@ const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => stri
   manual: (t) =>
     t('bots.options.sortManualDescription', 'Drag bots to arrange them. New bots go on top.'),
   smart: (t) =>
-    t('bots.options.sortSmartDescription', 'Bots that need you, then most recent activity.')
+    t('bots.options.sortSmartDescription', 'Bots that need you, then most recent activity.'),
+  recent: (t) => t('bots.options.sortRecentDescription', 'Most recently used on top.')
 }
 
 function BotHostsOptionItem({

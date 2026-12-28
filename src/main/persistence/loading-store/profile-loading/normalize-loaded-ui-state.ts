@@ -11,6 +11,7 @@ import { getWorktreeCardModeProperties } from '../../../../shared/worktree/row-d
 import { isExistingPersistedProfile } from '../../../../shared/sidebar-list/sections/project-order-manual-default-notice'
 import { resolveUsagePercentageDisplayChangeNoticeDismissed } from '../../../../shared/status-bar/usage-percentage-display-change-notice'
 import { normalizePersistedWorkspaceStatuses } from '../../../../shared/workspace/status/workspace-statuses'
+import { normalizeBotSidebarView } from '../../../../shared/bots/sidebar/bot-sidebar-view'
 import {
   normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
@@ -28,6 +29,7 @@ import type { OnboardingState } from '../../../../shared/onboarding/onboarding-s
 /** Stamps of migrations that run once; a profile missing any of them is saved with it set. */
 const ONE_SHOT_UI_STAMPS = [
   '_agentsReadFilterDefaultedToUnread',
+  '_botSidebarSortRecentMigrated',
   '_explorerDisplayRootMigrated',
   '_workspaceStatusesDefaultOrderMigrated',
   '_workspaceStatusesReorderedDefaultRepaired',
@@ -93,6 +95,11 @@ export function normalizeLoadedUiState(
 ): PersistedState['ui'] {
   const ui: PersistedState['ui'] | undefined = parsed.ui
   const migratesRecentSort = !ui?._sortBySmartMigrated && ui?.sortBy === 'recent'
+  const savedBotSidebarView = normalizeBotSidebarView(ui?.botSidebarView)
+  const botSidebarView =
+    ui?._botSidebarSortRecentMigrated !== true && savedBotSidebarView.sortBy === 'manual'
+      ? { ...savedBotSidebarView, sortBy: 'recent' as const }
+      : savedBotSidebarView
   // Each repair runs once, so later reorders, custom labels and legacy visuals survive.
   const workspaceStatuses = normalizePersistedWorkspaceStatuses(ui?.workspaceStatuses, {
     migrateDefaultWorkflowStatuses: ui?._workspaceStatusesDefaultWorkflowMigrated !== true,
@@ -150,6 +157,7 @@ export function normalizeLoadedUiState(
     // Persist pending notices before windows exist so a crash cannot discard them.
     osc52ClipboardDefaultOnNoticePending: osc52ClipboardNoticePending,
     sortBy: migratesRecentSort ? ('smart' as const) : normalizeSortBy(ui?.sortBy),
+    botSidebarView,
     agentsReadFilter:
       ui?._agentsReadFilterDefaultedToUnread === true
         ? normalizeThreadReadFilter(ui?.agentsReadFilter)
