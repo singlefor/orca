@@ -1336,6 +1336,19 @@
       }
     },
     "appearance": {
+      "tabRunStatusIconMode": {
+        "title": "Tab run status icons",
+        "description": "Show done and failed markers separately, or show only failures.",
+        "split": "Done + failed",
+        "failedOnly": "Failed only",
+        "keyword": {
+          "tab": "tab",
+          "status": "status",
+          "icon": "icon",
+          "done": "done",
+          "failed": "failed"
+        }
+      },
       "language": {
         "title": "Language",
         "description": "Choose the language used by the Orca interface.",
@@ -32876,6 +32889,12 @@
         "members": "Members",
         "membersCount": "Members {{count}}",
         "noMembers": "No bots in this group"
+      },
+      "work": {
+        "working": "Running",
+        "needsYou": "Waiting for you",
+        "failed": "Failed / stopped",
+        "completed": "Completed"
       },
       "deliveryUnconfirmed": "Delivery unconfirmed",
       "starting": "Starting…",

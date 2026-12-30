@@ -71,6 +71,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   theme: 'system' | 'dark' | 'light'
   /** Controls the left sidebar surface without changing terminal brightness. */
   leftSidebarAppearanceMode: LeftSidebarAppearanceMode
+  /** Tab strip run-state glyphs: separate done/failed icons or failure-only. */
+  tabRunStatusIconMode?: 'split' | 'failed-only'
   leftSidebarTintColor?: string
   leftSidebarTintOpacity?: number
   appIcon: AppIconId

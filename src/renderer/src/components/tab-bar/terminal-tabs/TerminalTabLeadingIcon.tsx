@@ -1,4 +1,6 @@
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { CheckCircle2, XCircle } from 'lucide-react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -55,6 +57,10 @@ export function TerminalTabLeadingIcon({
   identity
 }: TerminalTabLeadingIconProps): React.JSX.Element {
   const t = useTranslate()
+  const tabRunStatusIconMode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.tabRunStatusIconMode ?? 'split'
+  )
   const identityIcon = identity ? (
     <span className={cn('inline-flex', !isActive && 'opacity-70')} aria-hidden>
       {identity}
@@ -81,6 +87,33 @@ export function TerminalTabLeadingIcon({
 
   // Live and error states show a dot beside identity; seen done and idle show only the identity icon.
   const dotState = terminalTabActivityToAgentDotState(activityStatus)
+  if (dotState === 'failed') {
+    return (
+      <span
+        data-testid="tab-agent-activity-indicator"
+        data-tab-activity-mark=""
+        data-agent-activity-status={activityStatus}
+        title={t('workspace.activity.failed', 'Failed')}
+        className="mr-1 inline-flex shrink-0 items-center gap-1"
+      >
+        <XCircle className="size-3 text-destructive" aria-hidden />
+        {identityIcon}
+      </span>
+    )
+  }
+  if (activityStatus === 'done' && tabRunStatusIconMode === 'split') {
+    return (
+      <span
+        data-testid="tab-agent-activity-indicator"
+        data-tab-activity-mark=""
+        data-agent-activity-status={activityStatus}
+        className="mr-1 inline-flex shrink-0 items-center gap-1"
+      >
+        <CheckCircle2 className="size-3 text-status-success" aria-hidden />
+        {identityIcon}
+      </span>
+    )
+  }
   if (dotState) {
     return (
       <span

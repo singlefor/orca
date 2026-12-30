@@ -171,6 +171,8 @@ export function normalizeLoadedGlobalSettings(
       // Only 'popout' proves a choice: v1.4.156-v1.4.175 saved 'in-window' as the default.
       parsed.settings?.experimentalAgentDashboardMode === 'popout',
     compactWorktreeCards: loadedCompactWorktreeCards,
+    tabRunStatusIconMode:
+      parsed.settings?.tabRunStatusIconMode === 'failed-only' ? 'failed-only' : 'split',
     experimentalCompactWorktreeCards: undefined,
     terminalMacOptionAsAlt: migratedOptionAsAlt,
     ...ONE_SHOT_MIGRATION_MARKERS.settings,

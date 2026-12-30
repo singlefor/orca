@@ -220,6 +220,19 @@
       }
     },
     "appearance": {
+      "tabRunStatusIconMode": {
+        "title": "标签页运行状态图标",
+        "description": "分开显示完成与失败标记，或只显示失败状态。",
+        "split": "完成 + 失败",
+        "failedOnly": "仅失败",
+        "keyword": {
+          "tab": "标签页",
+          "status": "状态",
+          "icon": "图标",
+          "done": "完成",
+          "failed": "失败"
+        }
+      },
       "language": {
         "title": "语言",
         "description": "选择 Orca 界面使用的语言",
@@ -33741,6 +33754,12 @@
         "members": "成员",
         "membersCount": "成员 {{count}}",
         "noMembers": "此群组中没有 bots"
+      },
+      "work": {
+        "working": "运行中",
+        "needsYou": "等待你处理",
+        "failed": "失败 / 已停止",
+        "completed": "已完成"
       },
       "deliveryUnconfirmed": "投递未确认",
       "starting": "正在启动…",

@@ -88,6 +88,10 @@ const PORTABLE_SETTINGS = {
   showSkillsButton: setting('sidebar.showSkills', bool),
   showPinnedWorktreesInGroups: setting('sidebar.keepPinnedInLists', bool),
   compactWorktreeCards: setting('sidebar.compactCards', bool),
+  tabRunStatusIconMode: setting(
+    'appearance.tabRunStatusIconMode',
+    oneOf('tabRunStatusIconMode')('split', 'failed-only')
+  ),
 
   // Terminal
   terminalFontSize: setting('terminal.fontSize', range(4, 100)),

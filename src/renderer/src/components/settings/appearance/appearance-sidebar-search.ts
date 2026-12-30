@@ -158,5 +158,19 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  {
+    title: translate('settings.appearance.tabRunStatusIconMode.title', 'Tab run status icons'),
+    description: translate(
+      'settings.appearance.tabRunStatusIconMode.description',
+      'Show done and failed markers separately, or show only failures.'
+    ),
+    keywords: searchKeywords([
+      ['settings.appearance.tabRunStatusIconMode.keyword.tab', 'tab'],
+      ['settings.appearance.tabRunStatusIconMode.keyword.status', 'status'],
+      ['settings.appearance.tabRunStatusIconMode.keyword.icon', 'icon'],
+      ['settings.appearance.tabRunStatusIconMode.keyword.done', 'done'],
+      ['settings.appearance.tabRunStatusIconMode.keyword.failed', 'failed']
+    ])
+  }
 ])

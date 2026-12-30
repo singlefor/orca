@@ -137,6 +137,45 @@ export function AppearanceSidebarAdvancedSettings({
           }
         />
       </SearchableSetting>
+      <SearchableSetting
+        title={t('settings.appearance.tabRunStatusIconMode.title', 'Tab run status icons')}
+        description={t(
+          'settings.appearance.tabRunStatusIconMode.description',
+          'Show done and failed markers separately, or show only failures.'
+        )}
+      >
+        <SettingsRow
+          label={t('settings.appearance.tabRunStatusIconMode.title', 'Tab run status icons')}
+          description={t(
+            'settings.appearance.tabRunStatusIconMode.description',
+            'Show done and failed markers separately, or show only failures.'
+          )}
+          control={
+            <SettingsSegmentedControl
+              value={settings.tabRunStatusIconMode ?? 'split'}
+              onChange={(value) =>
+                updateSettings({
+                  tabRunStatusIconMode: value === 'failed-only' ? 'failed-only' : 'split'
+                })
+              }
+              ariaLabel={t(
+                'settings.appearance.tabRunStatusIconMode.title',
+                'Tab run status icons'
+              )}
+              options={[
+                {
+                  value: 'split',
+                  label: t('settings.appearance.tabRunStatusIconMode.split', 'Done + failed')
+                },
+                {
+                  value: 'failed-only',
+                  label: t('settings.appearance.tabRunStatusIconMode.failedOnly', 'Failed only')
+                }
+              ]}
+            />
+          }
+        />
+      </SearchableSetting>
     </SettingsGroupSubsection>
   )
 }
