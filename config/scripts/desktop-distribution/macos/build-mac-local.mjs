@@ -39,8 +39,7 @@ export function buildMacLocalElectronBuilderArgs({
     'electron-builder',
     '--config',
     'config/electron-builder.config.cjs',
-    '--mac',
-    '--publish=never'
+    '--mac'
   ]
   const hasExplicitArch = extraArgs.some(
     (arg) => arg === '--x64' || arg === '--arm64' || arg === '--universal'
@@ -60,6 +59,8 @@ export function buildMacLocalElectronBuilderArgs({
     args.push('dmg', 'zip', `--${hostArch}`)
   }
   args.push(...extraArgs)
+  // Must follow positional targets; yargs rejects `dmg zip` as unknown when an option precedes them.
+  args.push('--publish=never')
   return args
 }
 
