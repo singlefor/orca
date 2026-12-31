@@ -39,7 +39,8 @@ export function buildMacLocalElectronBuilderArgs({
     'electron-builder',
     '--config',
     'config/electron-builder.config.cjs',
-    '--mac'
+    '--mac',
+    '--publish=never'
   ]
   const hasExplicitArch = extraArgs.some(
     (arg) => arg === '--x64' || arg === '--arm64' || arg === '--universal'

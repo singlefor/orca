@@ -45,9 +45,13 @@ Node servers, SSH hosts, unpackaged builds, Linux and Windows keep the fork laun
 existing daemon never copies. Telemetry reports a daemon started from a copy as
 `spawner_path_class=stable-copy`.
 
-Only Developer ID builds exercise the helper path in practice. A local ad hoc build's designated
-requirement is a cdhash, which the helper (a different binary) cannot match, so it falls back to the
-fork.
+Developer ID builds and local builds with the stable identifier-based designated requirement
+(`sign-mac-app-local.mjs`) both satisfy this match: the helper carries the app's
+`com.stablyai.orca` requirement even though its cdhash differs, so local builds also use the
+stable daemon copy path. A bare ad-hoc build without an explicit requirement still has a cdhash
+DR, cannot match the helper, and falls back to the fork; `verify-macos-identity.mjs --mode local`
+rejects that signature. See [`macos-signing-keychain.md`](./macos-signing-keychain.md) for Keychain
+ACL and authorization-stability rules.
 
 ## The Bun helper
 
