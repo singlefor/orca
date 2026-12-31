@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { verifyMacIdentity } from './verify-macos-identity.mjs'
 
 export function createLocalBuildVersion(baseVersion, timestamp, commit) {
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(baseVersion)) {
@@ -62,6 +63,11 @@ export function buildMacLocalElectronBuilderArgs({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
+  if (process.env.ORCA_MAC_DISTRIBUTE === '1') {
+    throw new Error(
+      'Local builds are not distributable; run pnpm build:mac:release to keep Developer ID grants stable'
+    )
+  }
   const identity = getLocalBuildIdentity()
   const version = process.env.ORCA_LOCAL_BUILD_VERSION?.trim() || identity.version
   console.log(`[build:mac] local update version ${version}`)
@@ -77,4 +83,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
       stdio: 'inherit'
     }
   )
+  if (process.platform === 'darwin') {
+    verifyMacIdentity({ mode: 'local' })
+  }
 }

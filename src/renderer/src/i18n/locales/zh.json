@@ -35622,6 +35622,9 @@
     },
     "pins": {
       "saveFailed": "无法在此设备上保存置顶。",
+      "unpinAll": "取消全部置顶",
+      "pinSelected": "置顶所选（{{count}}）",
+      "unpinSelected": "取消置顶所选（{{count}}）",
       "removed": "已取消置顶 {{name}}",
       "position": "{{name}}，第 {{at}} 个，共 {{count}} 个",
       "also": "其他置顶：",

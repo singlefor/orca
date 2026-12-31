@@ -1,4 +1,5 @@
 import React from 'react'
+import { PinOff } from 'lucide-react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
@@ -232,6 +233,26 @@ export function renderWorktreeSectionHeaderRow(
                     {label}
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}
+                  {isPinnedHeader && ctx.onUnpinAllPinned ? (
+                    <button
+                      type="button"
+                      className="ml-auto flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-60 hover:bg-worktree-sidebar-hover hover:opacity-100"
+                      title={
+                        t?.('auto.components.sidebar.worktree.list.groups.unpinAll', 'Unpin all') ??
+                        'Unpin all'
+                      }
+                      aria-label={
+                        t?.('auto.components.sidebar.worktree.list.groups.unpinAll', 'Unpin all') ??
+                        'Unpin all'
+                      }
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        ctx.onUnpinAllPinned?.()
+                      }}
+                    >
+                      <PinOff className="size-3" />
+                    </button>
+                  ) : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                   <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />

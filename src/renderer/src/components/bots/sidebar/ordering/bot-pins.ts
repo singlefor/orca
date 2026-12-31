@@ -86,6 +86,18 @@ export function toggleBotPin(id: string, opens: boolean): boolean {
 }
 
 /** Moves a pin among the listed ones. Pins a filter or an absent host hides keep their slots. */
+export function unpinAllBotPins(): boolean {
+  return saveBotPins(() => ({ keys: [], folded: false }))
+}
+
+export function unpinBotPins(ids: readonly string[]): boolean {
+  const remove = askSet(ids)
+  return saveBotPins(({ keys, folded }) => {
+    const remaining = keys.filter((key) => !remove.has(key))
+    return { keys: remaining, folded: remaining.length === 0 ? false : folded }
+  })
+}
+
 export function moveBotPin(listed: readonly string[], id: string, to: number): boolean {
   const next = listed.filter((key) => key !== id).toSpliced(to, 0, id)
   const shown = new Set(listed)

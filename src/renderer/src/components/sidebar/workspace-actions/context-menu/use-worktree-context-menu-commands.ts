@@ -114,6 +114,16 @@ export function useWorktreeContextMenuCommands(args: {
     )
   }, [args])
   const handleTogglePin = useCallback(() => {
+    if (args.isMultiContext) {
+      const pinned = args.activeContextWorktrees.filter((item) => item.isPinned)
+      if (pinned.length > 0) {
+        args.setWorktreesPinnedAndReveal(
+          pinned.map((item) => ({ id: item.id, hostId: item.hostId })),
+          false
+        )
+      }
+      return
+    }
     args.setWorktreesPinnedAndReveal([args.worktree], !args.worktree.isPinned)
   }, [args])
   const handleCreateGroupFromRepo = useCallback(() => {

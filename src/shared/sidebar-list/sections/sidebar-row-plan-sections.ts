@@ -19,6 +19,7 @@ import { ALL_GROUP_KEY, PINNED_GROUP_KEY } from './group-keys'
 import type { getProjectGroupOccurrencePaths } from './project-group-sections'
 import type { ProjectGroupingIndex } from './project-section-grouping'
 import { orderMainWorktreeFirst } from './section-order'
+import { sortPinnedWorktrees } from './pinned-worktree-order'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildOrderedGroups } from './worktree-grouping'
 
@@ -96,7 +97,10 @@ export function buildSidebarOccurrenceSections(args: {
           folderWorkspaces: renderableFolderWorkspaces
         })
   if (pinned.length > 0) {
-    groups.unshift([PINNED_GROUP_KEY, { label: '', items: [...pinned], repoIds: new Set() }])
+    groups.unshift([
+      PINNED_GROUP_KEY,
+      { label: '', items: sortPinnedWorktrees(pinned), repoIds: new Set() }
+    ])
   }
   const boundSet = folderBound && folderBound.bound.size > 0 ? folderBound.bound : null
   const sections: SidebarOccurrenceSection[] = []

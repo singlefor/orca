@@ -107,6 +107,7 @@ export type VirtualizedWorktreeViewportProps = {
   onMoveWorktreesToStatus: WorktreeDropCommitContext['onMoveWorktreesToStatus']
   onMoveWorktreesToStatusAtIndex: (args: WorktreeStatusDropAtIndexArgs) => void
   onPinWorktree: (worktreeId: string) => void
+  onUnpinAllPinned: () => void
   onPinWorktrees: WorktreeDropCommitContext['onPinWorktrees']
   onDropWorktreesOnWorkspaceBoard: (args: WorktreeStatusDropAtIndexArgs) => void
   workspaceBoardOpen: boolean

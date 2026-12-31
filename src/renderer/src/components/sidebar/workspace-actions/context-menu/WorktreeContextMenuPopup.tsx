@@ -217,6 +217,12 @@ export function WorktreeContextMenuPopup({
                   </DropdownMenuItem>
                 </>
               )}
+              {isMultiContext && activeContextWorktrees.some((item) => item.isPinned) ? (
+                <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
+                  <PinOff className="size-3.5" />
+                  {t('auto.components.sidebar.WorktreeContextMenu.unpinSelected', 'Unpin selected')}
+                </DropdownMenuItem>
+              ) : null}
               <WorktreeStatusMenuItems
                 contextWorkspaceStatus={contextWorkspaceStatus}
                 deletingContext={deletingContext}

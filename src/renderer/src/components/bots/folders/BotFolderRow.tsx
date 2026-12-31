@@ -7,7 +7,8 @@ import {
   Palette,
   Pencil,
   Plus,
-  Trash2
+  Trash2,
+  PinOff
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -33,7 +34,7 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
 import { FolderMenuContext, FolderGlyph, folderTint, movePinByKey, PinItem } from './BotFolderMenu'
-import { saveBotPins } from '../sidebar/ordering/bot-pins'
+import { saveBotPins, unpinAllBotPins } from '../sidebar/ordering/bot-pins'
 import { revealBotSidebarRow } from '../sidebar/reveal-bot-sidebar-row'
 import { SectionHeaderCollapseAffordance } from '@/components/sidebar/worktree-list/rows/SectionHeaderCollapseAffordance'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
@@ -168,6 +169,15 @@ export function BotPinnedHeader({
         <SectionHeaderCollapseAffordance collapsed={folded} highlightOnRowHover onToggle={toggle} />
       </button>
       {folded && <PinnedNeedsYou members={reached} permissions={permissions} onReview={onReview} />}
+      <button
+        type="button"
+        className="ml-auto flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-60 hover:bg-muted hover:opacity-100"
+        title={t('bots.pins.unpinAll', 'Unpin all')}
+        aria-label={t('bots.pins.unpinAll', 'Unpin all')}
+        onClick={unpinAllBotPins}
+      >
+        <PinOff className="size-3" />
+      </button>
     </div>
   )
 }

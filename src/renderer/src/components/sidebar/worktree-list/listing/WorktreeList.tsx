@@ -217,6 +217,12 @@ const WorktreeList = React.memo(function WorktreeList({
     active: { worktreeId: activeCardWorktreeId, hostId: activeWorkspaceExecutionHostId }
   })
   const statusMutations = useWorktreeStatusMutations({ workspaceStatuses: boardStatuses, sortBy })
+  const handleUnpinAllPinned = useCallback(() => {
+    const targets = allWorktrees
+      .filter((worktree) => worktree.isPinned)
+      .map((worktree) => ({ id: worktree.id, hostId: worktree.hostId }))
+    appStoreActions.setWorktreesPinnedAndReveal(targets, false)
+  }, [allWorktrees])
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
 
   useSidebarRevealRequests({
@@ -377,6 +383,7 @@ const WorktreeList = React.memo(function WorktreeList({
         onMoveWorktreesToStatus={statusMutations.moveWorktreesToStatus}
         onMoveWorktreesToStatusAtIndex={statusMutations.moveWorktreesToStatusAtIndex}
         onPinWorktree={statusMutations.pinWorktree}
+        onUnpinAllPinned={handleUnpinAllPinned}
         onPinWorktrees={statusMutations.pinWorktrees}
         onDropWorktreesOnWorkspaceBoard={statusMutations.dropWorktreesOnWorkspaceBoard}
         workspaceBoardOpen={workspaceBoardOpen}

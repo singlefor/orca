@@ -157,6 +157,10 @@ const {
 const {
   thinMacFatResourceBinaries
 } = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
+
+const {
+  localCodesignArguments
+} = require('./scripts/desktop-distribution/macos/local-adhoc-requirements.cjs')
 const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
 
 // Accept both the current SignPath certificate and Azure Artifact Signing so every release is a valid bridge.
@@ -1032,7 +1036,10 @@ module.exports = {
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
     ...(isMacRelease
       ? { sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs') }
-      : { identity: '-' }),
+      : {
+          identity: '-',
+          sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app-local.mjs')
+        }),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
@@ -1303,11 +1310,12 @@ async function signMacComputerUseHelper(helperAppPath, packager) {
     isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
       ? await packager.codeSigningInfo.value
       : null
-  const identity =
-    process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
-    (isMacRelease ? null : '-')
+  const identity = isMacRelease
+    ? (process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
+      process.env.CSC_NAME ??
+      findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+      null)
+    : '-'
   if (!identity) {
     throw new Error('Missing signing identity for Orca Computer Use helper app')
   }
@@ -1364,10 +1372,11 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
     isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
       ? await packager.codeSigningInfo.value
       : null
-  const identity =
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
-    (isMacRelease ? null : '-')
+  const identity = isMacRelease
+    ? (process.env.CSC_NAME ??
+      findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+      null)
+    : '-'
   if (!identity) {
     throw new Error(`Missing signing identity for ${helperName} helper`)
   }
@@ -1375,12 +1384,15 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
   const args = ['--force', '--sign', identity]
   if (isMacRelease) {
     args.push('--options', 'runtime', '--timestamp')
+    if (identifier) {
+      args.push('--identifier', identifier)
+    }
+  } else {
+    // Why: stable designated requirement keeps Keychain/TCC grants across local rebuilds.
+    args.push(...localCodesignArguments(helperPath, identifier))
   }
   if (entitlements) {
     args.push('--entitlements', entitlements)
-  }
-  if (identifier) {
-    args.push('--identifier', identifier)
   }
   args.push(helperPath)
   execFileSync('codesign', args, { stdio: 'inherit' })
@@ -1397,6 +1409,8 @@ function codesignArgs(identity, targetPath) {
       '--entitlements',
       resolve(__dirname, '../resources/build/entitlements.computer-use.mac.plist')
     )
+  } else {
+    args.push(...localCodesignArguments(targetPath))
   }
   args.push(targetPath)
   return args

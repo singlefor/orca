@@ -1,6 +1,17 @@
 import { MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React, { useMemo } from 'react'
-import { BellMinus, BellRing, Mail, MailOpen, Pause, Play, Trash2, X } from 'lucide-react'
+import {
+  BellMinus,
+  BellRing,
+  Mail,
+  MailOpen,
+  Pause,
+  Pin,
+  PinOff,
+  Play,
+  Trash2,
+  X
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
@@ -32,6 +43,7 @@ import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
 import { botErrorMessage } from '../../core/bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { deleteConfirmedBot } from '../../core/use-delete-bot'
+import { isBotPin, toggleBotPin, unpinBotPins } from './bot-pins'
 
 const EMPTY_MUTED_MAP: Readonly<Record<string, boolean>> = {}
 
@@ -183,6 +195,35 @@ export function BotBatchContextMenuContent({
       />
 
       <MoveToBotFolder keys={entries.map((e) => e.id)} />
+      {(() => {
+        const ids = entries.map((e) => e.id)
+        const pinnedIds = ids.filter(isBotPin)
+        return pinnedIds.length > 0 ? (
+          <ContextMenuItem
+            onSelect={() => {
+              unpinBotPins(pinnedIds)
+              onClearSelection?.()
+            }}
+          >
+            <PinOff className="size-3.5" />
+            {t('bots.pins.unpinSelected', 'Unpin selected ({{count}})', {
+              count: pinnedIds.length
+            })}
+          </ContextMenuItem>
+        ) : (
+          <ContextMenuItem
+            onSelect={() => {
+              for (const id of ids) {
+                toggleBotPin(id, false)
+              }
+              onClearSelection?.()
+            }}
+          >
+            <Pin className="size-3.5" />
+            {t('bots.pins.pinSelected', 'Pin selected ({{count}})', { count: ids.length })}
+          </ContextMenuItem>
+        )
+      })()}
       {pausableBots.length === 0 && resumableBots.length === 0 ? (
         <ContextMenuItem disabled>
           <Pause className="size-3.5" />
