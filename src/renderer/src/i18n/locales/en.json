@@ -34939,6 +34939,7 @@
       "toolClaudeNoSignInPage": "Claude didn't open a sign-in page for {{name}}.",
       "groupMessageIdReused": "Message identity was already used.",
       "groupChangedBeforeSend": "The group changed. Review the current members before sending.",
+      "groupContextClearFailed": "Couldn't clear context for one of this tab's chats: {{detail}}",
       "groupEmptyBeforeSend": "Every bot has left this group. Add a bot before sending.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",

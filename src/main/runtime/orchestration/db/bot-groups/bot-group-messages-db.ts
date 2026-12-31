@@ -149,6 +149,27 @@ export class BotGroupMessageStore {
     })
   }
 
+  listBotGroupRoomWorkerOperations(
+    groupId: string,
+    threadId: string | undefined
+  ): { dispatchId: string; operationId: string }[] {
+    return this.db
+      .prepare(
+        `SELECT w.dispatch_id AS dispatchId, w.operation_id AS operationId
+         FROM bot_group_worker_operations w
+         JOIN bot_group_operations o ON o.operation_id = w.operation_id
+         JOIN bot_group_messages m ON m.id = o.message_id
+         WHERE m.group_id = ?
+           AND coalesce(json_extract(m.record, '$.threadId'), '') = ?
+         ORDER BY w.rowid`
+      )
+      .all(groupId, threadId ?? '')
+      .map((row) => ({
+        dispatchId: String(row.dispatchId),
+        operationId: String(row.operationId)
+      }))
+  }
+
   bindBotGroupWorker(dispatchId: string, operationId: string): void {
     this.db
       .prepare(

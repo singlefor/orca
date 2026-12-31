@@ -209,6 +209,14 @@ export class BotGroupStore {
     return this.backend.messages.getBotGroupWorkerOperation(dispatchId)
   }
 
+  /** Workers bound to turns of this room only, not to other rooms or chats. */
+  roomWorkerOperations(
+    groupId: string,
+    threadId: string | undefined
+  ): { dispatchId: string; operationId: string }[] {
+    return this.backend.messages.listBotGroupRoomWorkerOperations(groupId, threadId)
+  }
+
   /** Links a message a member sent to the room turn that sent it. */
   bindPeerMail(messageId: string, operationId: string): void {
     this.backend.mail.bindBotGroupPeerMail(messageId, operationId)

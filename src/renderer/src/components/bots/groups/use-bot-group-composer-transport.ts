@@ -9,7 +9,7 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botFailure, botFailureText } from '../../../../../shared/bots/core/bot-failure-copy'
-import { botGroupCompactCommand } from '../../../../../shared/bots/groups/bot-group-compact-command'
+import { botGroupPostCommand } from '../../../../../shared/bots/groups/bot-group-clear-command'
 import {
   botGroupQuotedReplyDraft,
   roomMentions
@@ -202,7 +202,7 @@ export function useBotGroupComposerTransport(props: {
       if (sent === null) {
         return { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
       }
-      const command = group && botGroupCompactCommand(sent, roomMentions(sent, group, bots))
+      const command = group && botGroupPostCommand(sent, roomMentions(sent, group, bots))
       return { text: sent, ...(command ? { command: true } : {}) }
     },
     ...commands,

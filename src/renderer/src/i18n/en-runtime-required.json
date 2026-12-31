@@ -120,6 +120,9 @@
     }
   },
   "auto": {
+    "App": {
+      "5096cbbc86": "Orca"
+    },
     "components": {
       "GitHubItemDialog": {
         "filesViewed_one": "{{viewed}} / {{count}} file viewed",
@@ -1877,6 +1880,7 @@
       "groupBotUnavailable": "This bot is paused or unavailable. No other bot was substituted.",
       "groupChanged": "The group changed. Reopen this dialog and try again.",
       "groupChangedBeforeSend": "The group changed. Review the current members before sending.",
+      "groupContextClearFailed": "Couldn't clear context for one of this tab's chats: {{detail}}",
       "groupEmptyBeforeSend": "Every bot has left this group. Add a bot before sending.",
       "groupEmptyBeforeThread": "Every bot has left this group. Add a bot before starting a thread.",
       "groupImageNotStored": "Only pasted or attached images can go in a group message.",

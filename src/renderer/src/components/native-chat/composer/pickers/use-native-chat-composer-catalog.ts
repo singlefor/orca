@@ -25,6 +25,7 @@ export function useNativeChatComposerCatalog(
 ): NativeChatComposerCatalog {
   const structured = Boolean(structuredTransport)
   const conversationCommands = structuredTransport?.conversationCommands
+  const extraSlashCommands = structuredTransport?.extraSlashCommands
   const compactInstructions = structuredTransport?.compactInstructions
   const interactionModeSupported =
     structuredTransport?.optionSnapshot.some((entry) => entry.id === 'interactionMode') === true
@@ -47,7 +48,15 @@ export function useNativeChatComposerCatalog(
       accountUsage,
       fork
     )
-    return sideChat ? withNativeChatSideChatRows(commands, sideChatNotReady) : commands
+    const withExtras = extraSlashCommands
+      ? [
+          ...commands,
+          ...extraSlashCommands.filter(
+            (entry) => !commands.some((existing) => existing.name === entry.name)
+          )
+        ]
+      : commands
+    return sideChat ? withNativeChatSideChatRows(withExtras, sideChatNotReady) : withExtras
   }, [
     accountUsage,
     agent,
@@ -59,6 +68,7 @@ export function useNativeChatComposerCatalog(
     conversationCommands,
     reported,
     structured,
+    extraSlashCommands,
     interactionModeSupported,
     mcpPanel
   ])

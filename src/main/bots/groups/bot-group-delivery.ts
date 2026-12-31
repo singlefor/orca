@@ -34,6 +34,7 @@ import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
+import { sendBotGroupClearCommand } from './bot-group-context-clear'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -73,6 +74,9 @@ export async function sendBotGroupMessage(
     )
     const requestedImages = input.images ?? []
     const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
+    if (command && command.name !== 'compact') {
+      return sendBotGroupClearCommand(groups, group, input, command, audience)
+    }
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
@@ -173,17 +177,18 @@ export async function deliverTurn(
     const original =
       (message.mentioned && message.rootRequestId && groups.store.message(message.rootRequestId)) ||
       message
-    const body = message.command
-      ? structuredAgentSessionCompactBody(message.command.instructions)
-      : botGroupTurnBody({
-          message,
-          original,
-          botName: turn.botName,
-          roomName: botGroupRoomTitle(groups.store.get(message.groupId), message.threadId),
-          context,
-          run,
-          cliCommand: botSessionCliCommand(turn.sessionId)
-        })
+    const body =
+      message.command?.name === 'compact'
+        ? structuredAgentSessionCompactBody(message.command.instructions)
+        : botGroupTurnBody({
+            message,
+            original,
+            botName: turn.botName,
+            roomName: botGroupRoomTitle(groups.store.get(message.groupId), message.threadId),
+            context,
+            run,
+            cliCommand: botSessionCliCommand(turn.sessionId)
+          })
     const outcome = await sendGroupTurnInMode(groups, message, run, {
       kind: 'structured-session',
       host,

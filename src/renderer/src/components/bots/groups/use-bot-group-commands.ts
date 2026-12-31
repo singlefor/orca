@@ -5,15 +5,18 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import { botGroupCompactCommand } from '../../../../../shared/bots/groups/bot-group-compact-command'
+import { botGroupPostCommand } from '../../../../../shared/bots/groups/bot-group-clear-command'
 import { roomMentions } from '../../../../../shared/bots/groups/bot-group-mentions'
 import type { NativeChatStructuredComposerTransport } from '../../native-chat/composer/submit/native-chat-structured-composer-transport'
 
-/** The room composer's commands: `/compact` goes out as a post its host runs, any other is refused. */
+/** The room composer's commands: `/compact`, `/clear` and `/clearAll` go out as posts the host runs. */
 export function useBotGroupCommands(
   group: BotGroup | undefined,
   bots: readonly Bot[]
-): Pick<NativeChatStructuredComposerTransport, 'conversationCommands' | 'dispatchCommand'> {
+): Pick<
+  NativeChatStructuredComposerTransport,
+  'conversationCommands' | 'extraSlashCommands' | 'dispatchCommand'
+> {
   const t = useTranslate()
   const target = group ? botTarget(group) : null
   const remote = target !== null && runtimeTargetEnvironmentId(target) !== null
@@ -24,14 +27,20 @@ export function useBotGroupCommands(
   )
   const hostCompacts = !remote || capability === 'supported'
   return {
-    ...(hostCompacts ? { conversationCommands: ['compact'] } : {}),
+    ...(hostCompacts
+      ? {
+          conversationCommands: ['compact', 'clear'],
+          extraSlashCommands: [
+            { name: 'clearAll', description: 'Clear context for every bot in this tab' }
+          ]
+        }
+      : {}),
     dispatchCommand: async (text) => {
       // An older host would pay for a reply to these words, `@Name` first or not.
-      const compact =
-        group !== undefined &&
-        botGroupCompactCommand(text, roomMentions(text, group, bots)) !== null
+      const command =
+        group !== undefined && botGroupPostCommand(text, roomMentions(text, group, bots)) !== null
       // A second slash in the first token indicates a path. Command arguments may contain paths too.
-      const refused = compact ? !hostCompacts : /^\/[^\s/]*(?:\s|$)/.test(text)
+      const refused = command ? !hostCompacts : /^\/[^\s/]*(?:\s|$)/.test(text)
       return refused
         ? {
             handled: true,
