@@ -49,6 +49,8 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 
 - Only use when code does not describe
 - BE CONCISE. 1 LINE if possible (why not how)
+- Bilingual comments: every new or modified comment in this project must be written in both English and Chinese (same block or adjacent lines).
+- 中英双语注释：本项目新增或修改的注释必须同时写英文与中文（同一注释块或相邻两行）。
 
 # First Class Citizens
 

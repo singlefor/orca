@@ -1,8 +1,30 @@
 import { safeStorage } from 'electron'
+import {
+  createLocalFileSafeStorage,
+  isLocalFileSafeStorageEnabled,
+  localFileSafeStoragePath,
+  type LocalFileSafeStorage
+} from './local-file-safe-storage'
 
 let withheldReason: string | null = null
+let localBackend: LocalFileSafeStorage | null = null
 
-/** Withhold synchronous safeStorage calls after a probe finds an unreachable keychain, avoiding headless prompt hangs. */
+function activeLocalBackend(): LocalFileSafeStorage | null {
+  if (!isLocalFileSafeStorageEnabled()) {
+    return null
+  }
+  localBackend ??= createLocalFileSafeStorage(localFileSafeStoragePath)
+  return localBackend
+}
+
+export function usesLocalFileSafeStorage(): boolean {
+  return activeLocalBackend() !== null
+}
+
+/**
+ * Withhold synchronous safeStorage calls after a probe finds an unreachable keychain, avoiding headless prompt hangs.
+ * 探测到钥匙串不可达后暂停同步 safeStorage 调用，避免无头场景卡在授权弹窗。
+ */
 export function withholdSafeStorage(reason: string): void {
   withheldReason ??= reason
 }
@@ -18,12 +40,24 @@ export class SafeStorageWithheldError extends Error {
   }
 }
 
-/** `safeStorage` behind the run-wide withhold; use this, never `electron.safeStorage`. */
+/**
+ * `safeStorage` behind the run-wide withhold; use this, never `electron.safeStorage`.
+ * 带全局暂停保护的 `safeStorage` 包装；必须使用本对象，禁止直接调用 `electron.safeStorage`。
+ * 本地 fork 构建（版本号含 `-local.`）会改走本地密钥文件，不访问钥匙串。
+ */
 export const guardedSafeStorage = {
   isEncryptionAvailable(): boolean {
+    const local = activeLocalBackend()
+    if (local) {
+      return local.isEncryptionAvailable()
+    }
     return withheldReason === null && safeStorage.isEncryptionAvailable()
   },
   async isAsyncEncryptionAvailable(): Promise<boolean> {
+    const local = activeLocalBackend()
+    if (local) {
+      return local.isEncryptionAvailable()
+    }
     if (withheldReason !== null) {
       return false
     }
@@ -32,12 +66,20 @@ export const guardedSafeStorage = {
       : safeStorage.isEncryptionAvailable()
   },
   encryptString(plainText: string): Buffer {
+    const local = activeLocalBackend()
+    if (local) {
+      return local.encryptString(plainText)
+    }
     if (withheldReason !== null) {
       throw new SafeStorageWithheldError(withheldReason)
     }
     return safeStorage.encryptString(plainText)
   },
   async encryptStringAsync(plainText: string): Promise<Buffer> {
+    const local = activeLocalBackend()
+    if (local) {
+      return local.encryptString(plainText)
+    }
     if (withheldReason !== null) {
       throw new SafeStorageWithheldError(withheldReason)
     }
@@ -46,12 +88,20 @@ export const guardedSafeStorage = {
       : safeStorage.encryptString(plainText)
   },
   decryptString(cipher: Buffer): string {
+    const local = activeLocalBackend()
+    if (local) {
+      return local.decryptString(cipher)
+    }
     if (withheldReason !== null) {
       throw new SafeStorageWithheldError(withheldReason)
     }
     return safeStorage.decryptString(cipher)
   },
   async decryptStringAsync(cipher: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }> {
+    const local = activeLocalBackend()
+    if (local) {
+      return { result: local.decryptString(cipher), shouldReEncrypt: false }
+    }
     if (withheldReason !== null) {
       throw new SafeStorageWithheldError(withheldReason)
     }
@@ -61,6 +111,10 @@ export const guardedSafeStorage = {
     return { result: safeStorage.decryptString(cipher), shouldReEncrypt: false }
   },
   async isStrictAsyncEncryptionAvailable(): Promise<boolean> {
+    const local = activeLocalBackend()
+    if (local) {
+      return local.isEncryptionAvailable()
+    }
     if (
       withheldReason !== null ||
       typeof safeStorage.isAsyncEncryptionAvailable !== 'function' ||
@@ -72,6 +126,10 @@ export const guardedSafeStorage = {
     return await safeStorage.isAsyncEncryptionAvailable()
   },
   async encryptStringStrictAsync(plainText: string): Promise<Buffer> {
+    const local = activeLocalBackend()
+    if (local) {
+      return local.encryptString(plainText)
+    }
     if (withheldReason !== null) {
       throw new SafeStorageWithheldError(withheldReason)
     }
@@ -83,6 +141,10 @@ export const guardedSafeStorage = {
   async decryptStringStrictAsync(
     cipher: Buffer
   ): Promise<{ result: string; shouldReEncrypt: boolean }> {
+    const local = activeLocalBackend()
+    if (local) {
+      return { result: local.decryptString(cipher), shouldReEncrypt: false }
+    }
     if (withheldReason !== null) {
       throw new SafeStorageWithheldError(withheldReason)
     }

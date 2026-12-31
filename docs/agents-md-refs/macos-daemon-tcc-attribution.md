@@ -52,6 +52,12 @@ stable daemon copy path. A bare ad-hoc build without an explicit requirement sti
 DR, cannot match the helper, and falls back to the fork; `verify-macos-identity.mjs --mode local`
 rejects that signature. See [`macos-signing-keychain.md`](./macos-signing-keychain.md) for Keychain
 ACL and authorization-stability rules.
+上述匹配对官方 Developer ID 构建和带稳定 identifier designated requirement 的本地构建
+（`sign-mac-app-local.mjs`）都成立：helper 虽 cdhash 不同，但携带应用相同的
+`com.stablyai.orca` requirement，因此本地构建也走稳定 daemon 副本路径；裸 ad-hoc 构建的
+DR 仍是 cdhash，无法匹配 helper，会回退到 fork 方式，`verify-macos-identity.mjs --mode local`
+会拒绝该签名。Keychain ACL 与授权稳定性规则见
+[`macos-signing-keychain.md`](./macos-signing-keychain.md)。
 
 ## The Bun helper
 
