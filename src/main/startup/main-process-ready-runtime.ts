@@ -18,6 +18,7 @@ import {
   setMainMemorySpikeProcessMetrics
 } from '../memory/main-memory-spike-capture'
 import { registeredPtyCount } from '../memory/pty-registry'
+import { startAdaptiveResourceGovernor } from '../memory/adaptive-resource-governor'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
@@ -65,7 +66,11 @@ function startProcessCrashObservers(): void {
   }))
   setMainMemorySpikeProcessMetrics(readLiveProcessMetricDetails)
   // Sample live processes: gone-time metrics omit dead children and already-released memory.
+  // 采样存活进程：进程退出后的指标看不到已死亡子进程与已释放内存。
   startPreGoneCrashSampling()
+  // Reuse the host memory tick to auto-reclaim idle work under CPU/memory pressure.
+  // 复用主机内存采样时钟，在 CPU/内存压力下自动回收空闲工作。
+  startAdaptiveResourceGovernor()
   app.on('child-process-gone', (_event, details) => {
     recordProcessGoneCrash('child', details.type, details.reason, details.exitCode ?? null, {
       name: details.name,

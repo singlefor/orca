@@ -204,24 +204,28 @@ export type BotTurnBeside = {
 
 /** Same-bot peers that may have overlapped a turn opened at `opened` (settled-before peers excluded). */
 export function eligibleTurnPeers(
-  given: ReadonlyMap<
-    string,
-    {
-      botId: string
-      scannedThrough: number | null
-      resumedAfter: AgentJournalCursor | null
-      turnActive: boolean
-      untaggedEpoch: number | null
-      lastTurnCompletedAt: number | null
-      turnEpoch: number
-    }
-  >,
+  given: {
+    entries(): Iterable<
+      [
+        string,
+        {
+          botId: string
+          scannedThrough: number | null
+          resumedAfter: AgentJournalCursor | null
+          turnActive: boolean
+          untaggedEpoch: number | null
+          lastTurnCompletedAt: number | null
+          turnEpoch: number
+        }
+      ]
+    >
+  },
   sessionId: string,
   botId: string,
   opened: number | null
 ): BotTurnBeside[] {
   const peers: BotTurnBeside[] = []
-  for (const [id, other] of given) {
+  for (const [id, other] of given.entries()) {
     if (
       id !== sessionId &&
       other.botId === botId &&

@@ -183,6 +183,11 @@ export class RuntimeLegacyWorkerTerminalRecoveryController {
     retry.attempt = Math.min(retry.attempt + 1, 5)
     retry.timer = setTimeout(() => {
       retry.timer = null
+      // A consumed retry no longer needs teardown tracking; failed retries re-arm below.
+      // 已触发的重试不再需要停机跟踪；失败的重试会在下方重新挂载。
+      if (![...this.retries.values()].some((entry) => entry.timer !== null)) {
+        controllersWithArmedRetries.delete(this)
+      }
       void this.ports
         .reconcile({
           retry: true,

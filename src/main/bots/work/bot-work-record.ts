@@ -1,6 +1,7 @@
 // A bot's work record: which worker each conversation's code work went to, checked against
 // orchestration on every use. A row closes only on proof; anything unknown keeps it.
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { BotWorkerSummary } from '../../../shared/bots/work/bot-work-list'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { ownPullRequest } from './bot-work-pr-match'
@@ -23,7 +24,11 @@ export const BOT_WORK_NOTE_TIMEOUT_MS = 1_500
 
 export class BotWorkRecord {
   // Each session's current turn, as its handover named it; cleared when the turn ends.
-  private readonly turns = new Map<string, Promise<BotTurnAddress | null>>()
+  // Bounded so crashed or abandoned sessions cannot retain their handover promises forever.
+  // 设置上限，避免崩溃或废弃会话永久保留交接 Promise。
+  private readonly turns = new BoundedMap<string, Promise<BotTurnAddress | null>>({
+    maxEntries: 2_000
+  })
 
   constructor(private readonly deps: BotWorkRecordDeps) {}
 

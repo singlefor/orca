@@ -278,7 +278,10 @@ export function botTurnHomeUpdate(
 }
 
 /** Waits briefly (default 2s) for an in-flight `turnEnded` before reading home files. */
-export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 2_000) {
+export function createBotTurnEndWait<T>(
+  given: Pick<ReadonlyMap<string, T>, 'get' | 'has'>,
+  waitMs = 2_000
+) {
   const ending = new Map<string, Promise<unknown>>()
   const drop = (sessionId: string, done: Promise<unknown>): void => {
     if (ending.get(sessionId) === done) {

@@ -1,5 +1,6 @@
 // A running bot chat hears of outside memory changes and receipts its own committed writes.
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { type BotMemoryTopics, readBotMemoryTopics } from '../soul-memory/bot-turn-memory-update'
 import { botListKey, botTurnListsUpdate, unknownBotLists } from './bot-turn-lists'
 import {
@@ -80,10 +81,12 @@ export function createBotTurnContext(
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
-  const given = new Map<string, Given>()
-  const compactions = new Map<string, number>()
+  // Cap per-session context facts when many bots/workers/chats run; oldest idle sessions evict first.
+  // 多机器人/worker/会话并行时为会话级上下文事实设上限；优先淘汰最久未活跃的会话。
+  const given = new BoundedMap<string, Given>({ maxEntries: 2_000 })
+  const compactions = new BoundedMap<string, number>({ maxEntries: 4_000 })
   /** What a chat compacted before its first launch here held, so its resend isn't called an edit. */
-  const heldAtRest = new Map<string, AgentSessionBotContextKeys>()
+  const heldAtRest = new BoundedMap<string, AgentSessionBotContextKeys>({ maxEntries: 2_000 })
   const compactionGeneration = (sessionId: string) => compactions.get(sessionId) ?? 0
   const turnEnd = createBotTurnEndWait(given, turnEndWaitMs)
   const firstRunEnd = createBotTurnEndWait(given, turnEndWaitMs)

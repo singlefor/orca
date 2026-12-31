@@ -3,6 +3,7 @@
 // reply, nothing another window does changes it, and a reload starts with none.
 
 import { useSyncExternalStore } from 'react'
+import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { nativeChatReplyExcerpt, nativeChatReplyQuoteOf } from './native-chat-reply-quote'
 import { resolveNativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
@@ -40,12 +41,14 @@ export const NATIVE_CHAT_REPLY_TARGETS_MAX = 30
 const targets = new Map<string, NativeChatReplyTarget>()
 const listeners = new Map<string, Set<() => void>>()
 /** Scopes whose last reply the user cancelled, so the strip can say so; a send clears silently. */
-const cancelled = new Set<string>()
+// Bounded per-scope bookkeeping so many closed tabs/chats cannot pin draft scopes forever.
+// 为每个作用域的辅助状态设上限，避免关闭的标签页/会话永久占住草稿作用域。
+const cancelled = new BoundedMap<string, true>({ maxEntries: 1_000 })
 /** Bumped whenever a scope's reply is decided (picked, cancelled, deleted); a failed send may put its
  *  reply back only while nothing has decided since it took it. */
-const custody = new Map<string, number>()
+const custody = new BoundedMap<string, number>({ maxEntries: 1_000 })
 /** Who owns each scope's reply, kept after a send takes it so deleting the workspace still decides it. */
-const custodyOwners = new Map<string, NativeChatComposerDraftOwner>()
+const custodyOwners = new BoundedMap<string, NativeChatComposerDraftOwner>({ maxEntries: 1_000 })
 /** Scopes that live only while an editor is open (a queued-message edit): released on close. */
 const ephemeral = new Set<string>()
 const decide = (scopeKey: string): void => {
@@ -119,7 +122,7 @@ export function cancelNativeChatReplyTarget(scopeKey: string): boolean {
   }
   clearNativeChatReplyTarget(scopeKey, current.id)
   decide(scopeKey)
-  cancelled.add(scopeKey)
+  cancelled.set(scopeKey, true)
   return true
 }
 

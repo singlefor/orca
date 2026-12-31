@@ -45,8 +45,8 @@ export type BotTurnEndMemory = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
-  /** Per session, what the chat's agent was given. */
-  given: ReadonlyMap<string, Given>
+  /** Per session, what the chat's agent was given. / 每个会话中，聊天里的 agent 已获知的内容。 */
+  given: Pick<ReadonlyMap<string, Given>, 'get' | 'has'> & { entries(): Iterable<[string, Given]> }
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
   readTopics: (folder: string) => Promise<BotMemoryTopics>
   compactionGeneration: (sessionId: string) => number

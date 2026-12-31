@@ -9,8 +9,19 @@ import type { AgentSessionIdleConfirmation } from '../providers/structured-agent
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork as readHostWork } from '../observations/structured-agent-session-read-work'
-import type { JournalWorkAnswer } from '../../agent-session-journal/current-work/journal-work-read'
 import { unchangedStructuredAgentSessionChild } from './structured-agent-session-unchanged-child'
+import {
+  structuredAgentSessionChildHasOpenWork,
+  type StructuredAgentSessionChildWorkReads
+} from './structured-agent-session-child-work-reads'
+export {
+  structuredAgentSessionChildHasOpenWork,
+  type StructuredAgentSessionChildWorkReads
+} from './structured-agent-session-child-work-reads'
+import {
+  startPressureReclaim,
+  stopPressureReclaim
+} from './structured-agent-session-pressure-reclaim'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
 type IdleEviction = 'idle-sweep' | 'idle-release' | 'outside-history-refresh'
@@ -61,32 +72,6 @@ export type StructuredAgentSessionIdleSweepDeps = {
   onTick?: (now: number) => Promise<void> | void
 }
 
-export type StructuredAgentSessionChildWorkReads = {
-  /** Ended-generation turns/prompts cannot retain children; null means no held conversation. */
-  currentWork: () => Promise<JournalWorkAnswer<'child-work'> | null>
-  /** Provider evidence; bounded stores may have refused a record. */
-  childWorkOpen: () => boolean
-  /** Open non-agent child work (background commands, monitors, workflows) that runs without model calls. */
-  nonAgentChildWorkOpen?: () => boolean
-  /** Orchestration dispatch custody; omitted when only live child-process work blocks eviction. */
-  hasOpenDispatch?: () => boolean
-  providerHoldsDispatch: () => boolean
-}
-
-/** Check turn, child, dispatch, held-send and prompt work without building a snapshot. */
-export function structuredAgentSessionChildHasOpenWork(
-  reads: Omit<StructuredAgentSessionChildWorkReads, 'currentWork'>,
-  work: JournalWorkAnswer<'child-work'> | null
-): boolean {
-  return (
-    work?.activeTurn === true ||
-    reads.childWorkOpen() ||
-    reads.hasOpenDispatch?.() === true ||
-    reads.providerHoldsDispatch() ||
-    work?.actionablePrompt === true
-  )
-}
-
 export class StructuredAgentSessionIdleSweep {
   private timer: ReturnType<typeof setInterval> | null = null
   private running = false
@@ -99,6 +84,11 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.intervalMs ?? STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS
     )
     this.timer.unref?.()
+    startPressureReclaim(
+      this.deps,
+      (sessionId) => this.release(sessionId),
+      () => this.running
+    )
   }
 
   dispose(): void {
@@ -106,6 +96,7 @@ export class StructuredAgentSessionIdleSweep {
       clearInterval(this.timer)
       this.timer = null
     }
+    stopPressureReclaim(this.deps)
   }
 
   /** Run sessions concurrently; skip overlapping ticks so one locked start cannot delay others. */

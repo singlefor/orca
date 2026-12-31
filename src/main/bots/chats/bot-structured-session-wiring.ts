@@ -139,17 +139,19 @@ export function botStructuredSessionWiring(
     scrubToolSecrets: deps.scrubToolSecrets,
     platform: deps.platform ?? process.platform
   })
-  const launchScans = new Map<
+  // Bounded per-session launch facts: workers and groups can open far more sessions than stay active.
+  // 限制会话启动记录数量：worker 与群组可能开启远超活跃数的会话。
+  const launchScans = new BoundedMap<
     string,
     { ids: readonly string[] | null; disabled?: ReadonlySet<string> }
-  >()
+  >({ maxEntries: 2_000 })
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
   const botKey = (id: string) => {
     const bot = botById(launchedBotIds.get(id) ?? '')
     return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
-  const liveSkills = new Set<string>()
+  const liveSkills = new BoundedMap<string, true>({ maxEntries: 2_000 })
   const disabledOf = (bot: Bot | undefined, store = deps.store()) =>
     bot ? getBotProjectDisabledSkills(bot, store) : undefined
   const turnContext = createBotTurnContext(
@@ -289,7 +291,7 @@ export function botStructuredSessionWiring(
         const { linked, ids, disabled } = await syncLinkedSkills(bot)
         launchScans.set(record.sessionId, { ids: ids.length > 0 ? ids : null, disabled })
         if (LIVE_SKILLS_PROVIDERS.has(record.provider)) {
-          liveSkills.add(record.sessionId)
+          liveSkills.set(record.sessionId, true)
         } else {
           liveSkills.delete(record.sessionId)
         }
