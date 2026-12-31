@@ -11,10 +11,7 @@ export type AdaptiveResourceLevel = 'normal' | 'guarded' | 'critical'
 
 /** Reclaim actions are declarative so each subsystem performs only the work it owns. */
 // 回收动作采用声明式，子系统只执行自己负责的部分。
-export type AdaptiveResourceAction =
-  | 'reclaim-idle-sessions'
-  | 'discard-hidden-browser-pages'
-  | 'trim-main-caches'
+export type AdaptiveResourceAction = 'reclaim-idle-sessions' | 'discard-hidden-browser-pages'
 
 /** One evaluated resource sample; null CPU means the first sample has no delta baseline yet. */
 // 一次资源采样；CPU 为 null 表示首次采样尚无增量基线。
@@ -57,7 +54,7 @@ const GUARDED_ACTIONS: readonly AdaptiveResourceAction[] = [
   'reclaim-idle-sessions',
   'discard-hidden-browser-pages'
 ]
-const CRITICAL_ACTIONS: readonly AdaptiveResourceAction[] = [...GUARDED_ACTIONS, 'trim-main-caches']
+const CRITICAL_ACTIONS: readonly AdaptiveResourceAction[] = [...GUARDED_ACTIONS]
 
 function cpuTimes(): CpuTimes | null {
   const list = cpus()

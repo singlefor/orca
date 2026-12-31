@@ -104,11 +104,9 @@ it('governs pressure across 50 simulated rounds with immediate escalation and hy
       expect(decision.previousLevel).toBe(before)
       if (decision.level === 'normal') {
         expect(decision.actions).toEqual([])
-      } else if (decision.level === 'guarded') {
-        expect(decision.actions).toContain('reclaim-idle-sessions')
-        expect(decision.actions).not.toContain('trim-main-caches')
       } else {
-        expect(decision.actions).toContain('trim-main-caches')
+        expect(decision.actions).toContain('reclaim-idle-sessions')
+        expect(decision.actions).toContain('discard-hidden-browser-pages')
       }
     }
   }
