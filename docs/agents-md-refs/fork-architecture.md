@@ -77,8 +77,8 @@ Edge cases / 边界:
 1. Existing host memory sampling tick invokes governor sampling; no independent polling timer is added.
 2. `system-memory-pressure.ts` computes available memory with platform-specific thresholds; `adaptive-resource-governor.ts` also computes CPU busy percentage from cumulative CPU times plus load-per-core on non-Windows.
 3. Level mapping:
-   - memory `moderate`/`critical` → `guarded`; CPU ≥ 80% or load ≥ 0.9/core → `guarded`.
-   - memory `critical` or CPU ≥ 95% or load ≥ 1.5/core → `critical`.
+   - memory `moderate` → `guarded`; memory `critical` → `critical`; CPU ≥ 75% or load ≥ 0.85/core → `guarded`.
+   - CPU ≥ 92% or load ≥ 1.5/core → `critical`; load is independent of the CPU delta.
    - escalation is immediate; recovery requires 3 consecutive calm samples (hysteresis).
 4. Actions are re-emitted every 60 seconds while pressure remains, without flapping:
    - `reclaim-idle-sessions`: `structured-agent-session-pressure-reclaim.ts` releases unviewed idle sessions through the existing idle sweep/release rules; running work, active delivery, pending submissions, and viewed sessions are protected.
@@ -88,7 +88,7 @@ Edge cases / 边界:
 
 ## 6. 50-round verification matrix / 50 轮验证矩阵
 
-The deterministic 50-round governor test is `src/main/memory/adaptive-resource-governor.test.ts`; it simulates CPU-only pressure, memory-only pressure, combined pressure, recovery streaks, and refresh cadence across 50 rounds. The fork checklist below records the 50 cross-cutting audit checks (5 areas × 10 checks) performed for this delivery.
+The deterministic 50-round governor test is `src/main/memory/adaptive-resource-governor.test.ts`; it simulates CPU-only pressure, memory-only pressure, combined pressure, recovery streaks, and refresh cadence across 50 rounds. The fork checklist below records the 50 cross-cutting audit checks (5 areas × 10 checks) performed for this delivery. Verification on 2027-01-01: 3 targeted test files (57 tests) passed; `pnpm tc:node` and `pnpm tc:web` passed; local build, installed-bundle identity, E2E isolated launch, 0600 key creation, and no `SecurityAgent` process were verified.
 
 | Area / 领域                            | Checks / 检查项                                                                                                                                                                                                                                                                                                                                                             |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

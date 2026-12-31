@@ -119,8 +119,8 @@ function cpuLevel(cpuPercent: number | null, loadPerCore: number | null): Adapti
   if (cpu >= RESOURCE_CPU_GUARDED_PERCENT) {
     return 'guarded'
   }
-  // Load average is a slower host signal, so it only adds pressure when CPU is not idle.
-  // 负载均值变化较慢，只在 CPU 并非空闲时叠加压力判断。
+  // Load average is a slower host signal and can add pressure independently of the CPU delta.
+  // 负载均值变化较慢，可独立于 CPU 增量叠加压力判断。
   if (loadPerCore !== null) {
     if (loadPerCore >= RESOURCE_LOAD_CRITICAL_PER_CORE) {
       return 'critical'
