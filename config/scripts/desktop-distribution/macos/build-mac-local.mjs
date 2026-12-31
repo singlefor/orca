@@ -47,16 +47,16 @@ export function buildMacLocalElectronBuilderArgs({
   const configuredBunAot = env.ORCA_BUNDLED_BUN_AOT_RUNTIME?.trim()
   // Restrict to host arch unless the configured path explicitly provides both macOS slices.
   // Explicit target names (`dmg zip`) prevent electron-builder from expanding `mac.target` back to both arches.
-  if (!hasExplicitArch && configuredBunAot && !configuredBunAot.includes('${arch}')) {
-    const resolved = resolve(configuredBunAot)
-    const hasBothMacSlices =
-      existsSync(resolved) &&
-      lstatSync(resolved).isDirectory() &&
-      existsSync(join(resolved, 'orca-runtime-darwin-x64')) &&
-      existsSync(join(resolved, 'orca-runtime-darwin-arm64'))
-    if (!hasBothMacSlices && (hostArch === 'x64' || hostArch === 'arm64')) {
-      args.push('dmg', 'zip', `--${hostArch}`)
-    }
+  const resolvedBunAot =
+    configuredBunAot && !configuredBunAot.includes('${arch}') ? resolve(configuredBunAot) : null
+  const hasBothMacSlices =
+    !!resolvedBunAot &&
+    existsSync(resolvedBunAot) &&
+    lstatSync(resolvedBunAot).isDirectory() &&
+    existsSync(join(resolvedBunAot, 'orca-runtime-darwin-x64')) &&
+    existsSync(join(resolvedBunAot, 'orca-runtime-darwin-arm64'))
+  if (!hasExplicitArch && !hasBothMacSlices && (hostArch === 'x64' || hostArch === 'arm64')) {
+    args.push('dmg', 'zip', `--${hostArch}`)
   }
   args.push(...extraArgs)
   return args
@@ -69,7 +69,8 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     )
   }
   const identity = getLocalBuildIdentity()
-  const version = process.env.ORCA_LOCAL_BUILD_VERSION?.trim() || identity.version
+  // App-spawned terminals inherit stale ORCA_LOCAL_BUILD_VERSION/ORCA_BUILD_COMMIT from the running build.
+  const version = identity.version
   console.log(`[build:mac] local update version ${version}`)
   execFileSync(
     process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
@@ -77,7 +78,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     {
       env: {
         ...process.env,
-        ORCA_BUILD_COMMIT: process.env.ORCA_BUILD_COMMIT?.trim() || identity.commit,
+        ORCA_BUILD_COMMIT: identity.commit,
         ORCA_LOCAL_BUILD_VERSION: version
       },
       stdio: 'inherit'
