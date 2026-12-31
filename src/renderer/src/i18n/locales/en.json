@@ -32021,6 +32021,8 @@
       "worker": "Worker",
       "thread": "{{source}} thread",
       "workers": "Workers",
+      "subagents": "Subagents",
+      "moreSubagents": "+{{count}} more subagents",
       "running": "{{value0}} running",
       "stop": "Stop",
       "stopWorker": "Stop {{value0}}",

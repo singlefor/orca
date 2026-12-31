@@ -11,7 +11,11 @@ type RightSidebarActivityVisibilityState = {
   /** The workspace is a bot group's home: members' workers attach to each bot's own home, so its folder panels are always empty. */
   isGroupHome?: boolean
   /** The focused native chat has started orchestration workers, which the Activity panel lists. */
+  // 当前聚焦原生聊天已启动编排 worker，Activity 面板会列出它们。
   hasChatWorkers?: boolean
+  /** The focused native chat or its workers have live subagents, listed apart from workers. */
+  // 当前聚焦原生聊天或其 worker 有实时子智能体，与 worker 分开展示。
+  hasChatSubagents?: boolean
 }
 
 export function getVisibleRightSidebarActivityItems(
@@ -23,7 +27,8 @@ export function getVisibleRightSidebarActivityItems(
     hasRemoteHost,
     isBot,
     isGroupHome = false,
-    hasChatWorkers = false
+    hasChatWorkers = false,
+    hasChatSubagents = false
   }: RightSidebarActivityVisibilityState
 ): ActivityBarItem[] {
   if (isGroupHome) {
@@ -41,7 +46,7 @@ export function getVisibleRightSidebarActivityItems(
     (item) =>
       !item.botPageOnly &&
       (item.botOnly
-        ? hasChatWorkers
+        ? hasChatWorkers || hasChatSubagents
         : (!item.gitOnly ||
             !isFolder ||
             ((isFolderWorkspace || hasProjectOverview) && item.id === 'source-control')) &&

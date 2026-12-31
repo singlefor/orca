@@ -31,6 +31,13 @@ import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openWorkspaceChatRow } from '../chats/bot-session-open'
+import { SubagentActivityRows } from '@/components/agent/status/SubagentActivityRows'
+import { useSessionSubagentActivity } from '@/lib/agent-status/subagent-activity'
+import {
+  chatSubagentPaneKey,
+  workerSubagentPaneKey
+} from '../../../../../shared/agent-status/presentation/agent-subagent-activity'
+import type { BotChatTreeWorker } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 
 /** A chat's second line in the picker, or just its preview when live state is shown elsewhere. */
 export function BotChatLine({
@@ -223,7 +230,10 @@ export function BotChatTreeGroup({
     ) : stop ? (
       <span className="text-status-warning-text">{usageLimitStopText(t, stop)}</span>
     ) : null
-  const foldable = unfolded !== null && chat.runningTotal + chat.finishedTotal > 0
+  const chatSubagents = useSessionSubagentActivity(chatSubagentPaneKey(chat))
+  const foldable =
+    unfolded !== null &&
+    (chat.runningTotal + chat.finishedTotal > 0 || chatSubagents.rows.length > 0)
   const open = foldable && unfolded === true
   const { workers, more, read } = chatsTabWorkers(chat, limit)
   const source = isConnectorChatOrigin(chat.origin) ? CONNECTOR_SOURCE_NAMES[chat.origin] : null
@@ -326,8 +336,16 @@ export function BotChatTreeGroup({
       </BotChatContextMenu>
       {open ? (
         <div className="mb-1 ml-6 flex flex-col @max-[240px]:ml-3.5">
+          {chatSubagents.rows.length > 0 ? (
+            <SubagentActivityRows activity={chatSubagents} maxRows={4} className="py-0.5" />
+          ) : null}
           {workers.map((worker) => (
-            <BotChatTreeWorkerRow key={worker.key} bot={bot} worker={worker} chat={chatName} />
+            <BotChatTreeWorkerWithSubagents
+              key={worker.key}
+              bot={bot}
+              worker={worker}
+              chatName={chatName}
+            />
           ))}
           <BotChatPaging
             more={
@@ -350,5 +368,27 @@ export function BotChatTreeGroup({
         </div>
       ) : null}
     </div>
+  )
+}
+
+/** One worker row plus the live subagents that worker's own pane spawned. */
+// 单个 worker 行，以及该 worker 自身 pane 启动的实时子智能体。
+function BotChatTreeWorkerWithSubagents({
+  bot,
+  worker,
+  chatName
+}: {
+  bot: Bot
+  worker: BotChatTreeWorker
+  chatName: string
+}): React.JSX.Element {
+  const activity = useSessionSubagentActivity(workerSubagentPaneKey(worker))
+  return (
+    <>
+      <BotChatTreeWorkerRow bot={bot} worker={worker} chat={chatName} />
+      {activity.rows.length > 0 ? (
+        <SubagentActivityRows activity={activity} maxRows={4} nested className="pb-1 pl-5" />
+      ) : null}
+    </>
   )
 }

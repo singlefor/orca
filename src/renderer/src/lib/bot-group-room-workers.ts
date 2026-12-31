@@ -19,6 +19,11 @@ import {
   type BotGroupRoomRunState
 } from './bot-group-room-run-state'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  chatSubagentPaneKey,
+  workerSubagentPaneKey
+} from '../../../shared/agent-status/presentation/agent-subagent-activity'
+import { useHasSubagentsInPaneKeys } from './agent-status/subagent-activity'
 
 // Shared empty list: one stable identity for rooms with no workers, so memos never churn.
 const NO_WORKERS: readonly OrchestrationSessionWorker[] = []
@@ -52,6 +57,10 @@ export function useBotGroupRoomWorkersById(
   target: RuntimeClientTarget
   group: BotGroup | null
   sessionIds: readonly string[]
+  /** Parent pane keys for member chats and room workers, used by the Subagents section. */
+  // 成员聊天与房间 worker 的父 pane key，供 Subagents 分区使用。
+  subagentPaneKeys: readonly string[]
+  hasSubagents: boolean
 } {
   // Only subscribe to the group catalog while a room id is known.
   const groups = useBotGroups(roomId !== null)
@@ -83,7 +92,27 @@ export function useBotGroupRoomWorkersById(
   )
   // "Running" here means the agent is mid-turn, never an open Dispatch resting idle or waiting.
   const runningCount = workers.filter((worker) => sessionWorkerIsWorking(worker)).length
-  return { workers, workersBySession, runningCount, target, group, sessionIds }
+  const subagentPaneKeys = useMemo(() => {
+    const keys = sessionIds.map((id) => chatSubagentPaneKey({ chatId: id }))
+    for (const worker of workers) {
+      const key = workerSubagentPaneKey(worker)
+      if (key && !keys.includes(key)) {
+        keys.push(key)
+      }
+    }
+    return keys
+  }, [sessionIds, workers])
+  const hasSubagents = useHasSubagentsInPaneKeys(subagentPaneKeys)
+  return {
+    workers,
+    workersBySession,
+    runningCount,
+    target,
+    group,
+    sessionIds,
+    subagentPaneKeys,
+    hasSubagents
+  }
 }
 
 /** Per-room run state: room workers plus member chats, never another room's or another tab's. */

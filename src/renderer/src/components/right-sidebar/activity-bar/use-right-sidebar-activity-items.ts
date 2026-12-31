@@ -122,9 +122,9 @@ export function useRightSidebarActivityItems({
   const showsPeopleTab = useCanViewTeammates(bot)
   const connectorsNeedingOwner = botBadges.connectorsNeedingOwner
   // Creation shows neither the prior chat's workers nor polls for them.
-  const hasChatWorkers =
-    useFocusedChatWorkers(rightSidebarOpen && !isBot && !creatingWorktree).workers.length > 0 &&
-    !creatingWorktree
+  const focusedChat = useFocusedChatWorkers(rightSidebarOpen && !isBot && !creatingWorktree)
+  const hasChatWorkers = !creatingWorktree && focusedChat.workers.length > 0
+  const hasChatSubagents = !creatingWorktree && focusedChat.hasSubagents
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
   const hasRemoteHost = useAppStore((s) =>
     portsPanelReachesRemoteHost(
@@ -207,7 +207,8 @@ export function useRightSidebarActivityItems({
           hasRemoteHost,
           isBot,
           isGroupHome,
-          hasChatWorkers
+          hasChatWorkers,
+          hasChatSubagents
         }),
         (item) => activityItemStatus(item, checksStatus)
       ),
@@ -220,6 +221,7 @@ export function useRightSidebarActivityItems({
       isBot,
       isGroupHome,
       hasChatWorkers,
+      hasChatSubagents,
       checksStatus
     ]
   )
